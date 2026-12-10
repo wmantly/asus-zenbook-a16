@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * wsa_unlimit - raise the WSA speaker digital-volume cap on the Zenbook A16.
  *

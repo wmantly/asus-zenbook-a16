@@ -118,3 +118,11 @@ wpctl status | sed -n '/Filters/,$p'                      # chain nodes show und
 lsmod | grep wsa_unlimit                                  # only if you opted in
 amixer -c 0 cget 'name=WSA WSA_RX0 Digital Volume' | tail -1   # 87 with the module, 81 without
 ```
+
+## License
+
+MIT ([LICENSE](LICENSE)), except `kmod/wsa-unlimit/` (GPL-2.0-only) and the UCM2
+profile in `config/audio/ucm2/` (BSD-3-Clause, like upstream alsa-ucm-conf).
+Values derived from the vendor's Windows driver files are third-party material
+included for interoperability research and are not covered by the license. Not
+affiliated with ASUS, Dolby or Qualcomm.

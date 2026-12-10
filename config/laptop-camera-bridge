@@ -1,0 +1,22 @@
+#!/bin/bash
+# Republish the ov02c10 as NV12. Chrome's PipeWire camera path rejects the
+# RGBA formats libcamera offers and accepts NV12.
+set -u
+gst-launch-1.0 -e \
+  libcamerasrc camera-name='/base/soc@0/cci@ac16000/i2c-bus@1/camera@36' \
+  ! videoconvert ! videoscale \
+  ! video/x-raw,format=NV12,width=1280,height=720 \
+  ! pipewiresink mode=provide sync=false \
+    stream-properties='props,media.class=Video/Source,media.role=Camera,node.name=laptop_camera,node.description=LaptopCamera,priority.session=3000' &
+pid=$!
+
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if pw-dump 2>/dev/null | grep -q '"node.name": "laptop_camera"'; then
+    pw-metadata -n default 0 default.configured.video.source '{"name":"laptop_camera"}' Spa:String:JSON >/dev/null
+    pw-metadata -n default 0 default.video.source '{"name":"laptop_camera"}' Spa:String:JSON >/dev/null
+    break
+  fi
+  sleep 0.4
+done
+
+wait "$pid"

@@ -18,6 +18,9 @@ crossover/EQ/limiters, A/B-verified by ear against the raw ALSA path.
 | [`docs/pipewire-tuning.md`](docs/pipewire-tuning.md) | Live setup & operations: file layout, systemd unit, A/B procedure, verification/recovery, and the hard-won gotchas (default-sink drift, registration delay, PortConfig, pw-dump quirks) |
 | [`docs/sp-vi-speaker-protection.md`](docs/sp-vi-speaker-protection.md) | WSA884x SP/SP_VI speaker-protection status: the upstream v5 patch series, what it needs, and why Hamoa calibration was still broken at RFC time |
 | [`config/`](config/) | The live configs: tuning graph (`90-tuning.conf`), host config, systemd unit, WirePlumber rule, plus the AOP/dynamics variant stashes |
+| [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | What is applied on this UX3607OA besides the speaker graph: power, 60 Hz panel, webcam bridge, Mesa 26.1.6, lid suspend, GRUB default |
+| [`config/apply-power-optimizations.sh`](config/apply-power-optimizations.sh) | schedutil, PCIe ASPM and runtime PM, 75/80 charge limit, sysctl, Wi-Fi power save |
+| [`config/laptop-camera-bridge`](config/laptop-camera-bridge) | Republish `ov02c10` as NV12 so Chrome can open it. `config/libcamera/` is the libcamera 0.4.0 `Lut` tuning |
 | [`docs/windows-soundgraph-dump.txt`](docs/windows-soundgraph-dump.txt) | Raw Windows AudioReach soundgraph dump (`pw-dump`-style, 703 lines) showing the injected SP/SP_VI modules — the evidence for the speaker-protection gap |
 
 ## Current state (2026-12-09)

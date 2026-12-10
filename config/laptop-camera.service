@@ -1,0 +1,13 @@
+[Unit]
+Description=NV12 laptop camera for Chrome
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/laptop-camera-bridge
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

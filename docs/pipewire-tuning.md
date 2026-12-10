@@ -4,24 +4,18 @@ How the tuning chain runs on this machine, and everything learned operating it.
 
 ## File layout
 
+Everything below is installed by `config/audio/install.sh` (the UCM profile
+with sudo); the amp-cap pieces by `kmod/wsa-unlimit/install.sh`.
+
 ```
 ~/.config/pipewire/
 ├── omarchy-speaker-tuning.conf              # host client config (own pipewire client)
 └── omarchy-speaker-tuning.conf.d/
-    ├── 90-tuning.conf                       # THE GRAPH (active; Round 2 full chain)
-    ├── 90-tuning.conf.basslim-light         # bass limiter -11 dB instead of -14
-    ├── 90-tuning.conf.vbass-hot             # Round 2 minus bass limiter (distorts at amps 87)
-    ├── 90-tuning.conf.vbass-strong          # psychoacoustic bass gain 4.0, makeup +3 dB
-    ├── 90-tuning.conf.vbass                 # psychoacoustic bass, makeup +3 dB
-    ├── 90-tuning.conf.dolby16d4-mbc         # 16D4 + volmax + MBC, makeup +3 dB
-    ├── 90-tuning.conf.dolby16d4-mbc-hot     # same, makeup +5 dB
-    ├── 90-tuning.conf.dolby16d4             # units-corrected AOP + volmax only
-    ├── 90-tuning.conf.dolby12a4             # 12A4 AOP at full strength + volmax
-    ├── 90-tuning.conf.pre-units             # Round 1 chain (0.01 dB reading)
-    ├── 90-tuning.conf.aop16d4 / .aop12a4    # Round-1 AOP stashes (16 % strength)
-    ├── 90-tuning.conf.with-vlldp            # Round-1 dynamics stash (wrong units + LSP traps)
-    ├── 90-tuning.conf.pre-hpf               # pre-Round-1 baseline (4th-order HPF, -1 dBFS)
-    ├── 90-tuning.conf.pre-aop / .pre-vlldp / .pre-dolby / .orig
+    └── 90-tuning.conf                       # THE GRAPH (repo: config/audio/90-tuning.conf)
+                                             # variants: config/audio/variants/ (see its README)
+
+/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf   # UCM speaker/mic profile (repo: config/audio/ucm2/)
+/usr/share/alsa/ucm2/conf.d/glymur/GLYMUR-ASUS-Zenbook-A16-UX3607OA.conf (+ DMI-name symlink)
 
 ~/.config/wireplumber/wireplumber.conf.d/
 └── 50-zenbook-speakers.conf                 # ALSA sink rules:
@@ -82,7 +76,8 @@ the fragment + restart:
 
 ```bash
 D=~/.config/pipewire/omarchy-speaker-tuning.conf.d
-cp $D/90-tuning.conf.aop12a4 $D/90-tuning.conf     # or .aop16d4 / .with-vlldp
+cp config/audio/variants/basslim-light.conf $D/90-tuning.conf   # any variant
+# back to live: cp config/audio/90-tuning.conf $D/90-tuning.conf
 systemctl --user restart omarchy-speaker-tuning
 sleep 4                                             # registration takes ~2 s!
 pactl info | grep -i 'default sink'                # must be omarchy_speaker_tuning
@@ -91,10 +86,10 @@ pactl info | grep -i 'default sink'                # must be omarchy_speaker_tun
 ## Verification
 
 ```bash
-pw-dump > /tmp/v.json        # dump to FILE (heredoc eats pipe stdin)
+pw-dump > v.json             # dump to FILE (heredoc eats pipe stdin)
 python3 - << 'EOF'
 import json
-d = json.load(open('/tmp/v.json'))
+d = json.load(open('v.json'))
 for x in d:
     if x.get('type') == 'PipeWire:Interface:Node':
         p = x['info'].get('props', {})
@@ -113,8 +108,8 @@ proves the whole graph constructed (filter-chain validates links at build).
 End-to-end audio test (exercises **real app routing**):
 
 ```bash
-pw-cat -p /tmp/aop_test.wav &      # NO --target: follows the default sink
-sleep 1.2; pw-dump > /tmp/t.json; wait
+pw-cat -p test.wav &      # NO --target: follows the default sink
+sleep 1.2; pw-dump > t.json; wait
 ```
 
 `--target omarchy_speaker_tuning` links pw-cat *directly* to the capture node —

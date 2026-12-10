@@ -5,11 +5,11 @@ Porting the Windows Dolby DAX3 software-APO speaker tuning of the Zenbook A16
 
 ## Hardware
 
-- ASUS Zenbook A16 UX3607OA, Snapdragon X Elite, Arch Linux (Omarchy)
+- ASUS Zenbook A16 UX3607OA, Snapdragon X2 Elite (`qcom,glymur`), Debian 13 (trixie)
 - 4× **WSA8845** smart amps over SoundWire (codec id `0217:0204`,
   modalias `sdw:m0217p0204v02c00`); ALSA exposes **4 channels**: woofers on
   FL/FR, tweeters on RL/RR
-- Card id `GLYMURURASUSZenbo` (glymur-based custom machine name), kernel
+- Card id `GLYMURASUSZenbo` (glymur machine name), kernel
   `7.3.6-ZenbookA16-*`
 - No subsystem ID visible on Linux, no `.acdb` on the Linux root — subsystem
   identification had to be done by tuning fingerprints (below)
@@ -62,7 +62,9 @@ WSA cal. ⇒ **Route B**: everything audible is host-side (the DAX3 APO), so it
 ports into PipeWire; the remaining Windows gap is the WSA884x smart-amp side
 (SP/SP_VI — see `sp-vi-speaker-protection.md`).
 
-## Chain architecture
+## Chain architecture (Round 1)
+
+> Superseded: the live chain is described in § "Round 2" and the README.
 
 ```
 app → omarchy_speaker_tuning (virtual sink, 2ch, priority 2500)
@@ -218,7 +220,7 @@ with it because Windows protects bass three ways we lack: SAL clamps, REG band 0
 (47–234 Hz, th 0.963829 = −0.32 dBFS), and SP_VI hardware protection. Going
 2nd-order recovers +5.3 dB @ 100 Hz, +8.6 @ 80, +14 @ 60.
 
-**Round 1** (backup `90-tuning.conf.pre-hpf`):
+**Round 1** (revert point: `config/audio/variants/pre-hpf.conf`):
 1. Removed `hp1_l/r` → 2nd-order @ 135 Hz; `hp0:Out` now feeds `xlo0` + `xhi0`
    directly per side.
 2. `lim_woofer`/`lim_tweeter` `th` 0.891 → 1.0 (−1 → 0 dBFS).
@@ -338,8 +340,8 @@ runs — force 100 % after the node appears and compare only within one run.
    (Q ≈ 83–357, +38..+51 dB peaks) — analysis filters, not the AOP bands; the
    h1 half matches the movie base-filter set. PEQ containment test: zero hits
    in all 9 blobs. Semantics open (DRE? decorrelation? speaker model?).
-2. **MBC/REG reactivation** — stashed in `90-tuning.conf.with-vlldp`; would
-   need re-splicing after the aop node (add_aop.py aborts if `aop` exists).
+2. ~~MBC/REG reactivation~~ — done in Round 2 with corrected units (MBC live;
+   regulator evaluated and left out). `variants/with-vlldp.conf` is the broken Round-1 port.
 3. **band_group field 6** (47/16/13/5) — unported, maybe hold time.
 4. **SP/SP_VI** — see `sp-vi-speaker-protection.md`.
 5. ~~Round 2 loudness/bass candidates~~ — done (Round 2). Note

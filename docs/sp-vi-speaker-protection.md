@@ -42,17 +42,22 @@ driver/topology. They are not in any ACDB or tuning XML.
   "Speaker Protection Calibrate" (trigger), "Speaker Protection R0T0",
   "Speaker Protection T0" (live), "Speaker Protection Calibration State".
 
-## Target hardware & the Hamoa problem
+## Target hardware — Glymur is the tested platform
 
-Tested on WSA8845: ThinkPad T14s Gen 6/Gen 7 (2×) and Glymur CRD (4×) —
+Tested on WSA8845: ThinkPad T14s Gen 6/Gen 7 (2×) and the **Glymur CRD (4×)**;
 both `wsa884x` and `wsa883x` get the VI capture DAI.
 
-**The cautionary data point**: Fabian tested the RFC on a Lenovo Yoga Slim 7x —
-**X1E80100/Hamoa with 4× WSA8845, the same silicon as the UX3607OA**. Card
-probed, SP graph playback worked, but **calibration timed out** — V/I never
-reached the DSP (amp stayed gated/silent). Hamoa's VISENSE din ports are
-**10/11** vs **12/13** on Glymur; "is there anything Hamoa-specific on the
-VISENSE path…" remained open at RFC time.
+**The UX3607OA is Glymur** (`/proc/device-tree/compatible` =
+`asus,zenbook-a16-ux3607oa qcom,glymur`, Snapdragon X2 Elite), i.e. the same
+platform as the CRD the series was developed on, with the same 4× WSA8845
+woofer/tweeter layout. (Earlier revisions of these notes called it Hamoa; that
+was wrong.)
+
+The cautionary data point is on the *other* platform: Fabian tested the RFC on
+a Lenovo Yoga Slim 7x (**X1E80100/Hamoa**, 4× WSA8845). Card probed and SP graph
+playback worked, but **calibration timed out**: V/I never reached the DSP.
+Hamoa's VISENSE din ports are **10/11** vs **12/13** on Glymur, so that failure
+is not expected to carry over here, but it hasn't been verified on retail Glymur.
 
 ## Local machine state (Zenbook A16)
 
@@ -72,8 +77,8 @@ VISENSE path…" remained open at RFC time.
 ## What a port would need
 
 1. Kernel with the v5 series (or the author's `glymur` WIP tree)
-2. DT with Hamoa VISENSE ports (10/11 — calibration was still broken there at
-   RFC time)
+2. DT for the A16 with the Glymur VISENSE ports (12/13, as on the CRD) and the
+   VI capture DAI links
 3. SP/SP_VI topology from `Srinivas-Kandagatla/audioreach-topology/tree/glymur`
 4. UCM2 from `Srinivas-Kandagatla/alsa-ucm-conf/tree/glymur`
 
@@ -83,7 +88,13 @@ Author WIP trees: `github.com/Srinivas-Kandagatla/linux/tree/glymur`,
 ## Practical assessment
 
 This is a **protection/thermal** feature (excursion + temperature limits), not
-a sound-quality curve — the software REG limiter + per-driver limiters already
-cover the audible side. Worth revisiting once the series merges, or to test the
-`glymur` trees cautiously (custom kernel + DT + topology + UCM2, with Hamoa
-calibration possibly still broken). Low urgency, medium effort.
+a sound-quality curve. Round 2 showed why it matters for sound anyway: without
+it the kernel caps the amps at −3 dB, and that cap is the remaining loudness gap
+to Windows. The repo works around it with `kmod/wsa-unlimit` plus a software
+bass limiter, which does nothing about coil heating. SP is the proper
+replacement.
+
+Since this machine is Glymur, the author's `glymur` trees are a realistic test
+target (custom kernel + DT + topology + UCM2). **Medium effort, now the
+highest-value next step.** A data point and test offer were sent to the v5
+thread on 2026-12-10.

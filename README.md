@@ -1,62 +1,120 @@
-# ASUS Zenbook A16 (UX3607OA) — notes & fixes
+# ASUS Zenbook A16 (UX3607OA) on Linux — speaker tuning & notes
 
-Reverse-engineering notes and a working speaker-tuning port for the ASUS Zenbook A16
-on Linux: Snapdragon X Elite (Hamoa/X1E80100-class), 4× WSA8845 smart amps over
-SoundWire, Arch Linux (Omarchy), PipeWire 1.4.2.
+Getting Windows-class sound out of the ASUS Zenbook A16 **UX3607OA** speakers on
+Linux, plus the other fixes this machine needed.
 
-The Windows driver ships a host-side **Dolby DAX3 software APO** (`DolbyDax3Apo.dll`)
-with per-subsystem tuning XMLs. Linux has no equivalent, so the tuning was ported into
-the PipeWire graph as a filter-chain virtual sink (LSP Plugins LV2 nodes + PipeWire
-builtins). Result: Dolby speaker PEQ + 20-band audio-optimizer trim + per-driver
-crossover/EQ/limiters, A/B-verified by ear against the raw ALSA path.
+- **Hardware**: Snapdragon X2 Elite (`qcom,glymur`), 4× WSA8845 smart amps over
+  SoundWire (woofer + tweeter per side)
+- **Tested on**: Debian 13 (trixie), kernel 7.3.6 (custom build), PipeWire 1.4.2,
+  WirePlumber 0.5.8, LSP Plugins 1.2.21
 
-## Contents
+Windows ships a host-side **Dolby DAX3** audio processor with per-machine tuning
+files. Linux has nothing equivalent, so this repo ports that tuning into a PipeWire
+filter-chain, adds what the Windows audio stack provides elsewhere (dynamics,
+bass handling, amp headroom), and documents how every number was derived.
+
+> **Status (2026-12-10):** close to Windows by ear ("not perfect, but good
+> enough"). It's a one-person research project. Corrections, measurements and
+> "you're doing it wrong" are very welcome — see [How you can help](#how-you-can-help).
+
+## The signal chain
+
+```
+apps → "Laptop Speakers" (omarchy_speaker_tuning, virtual sink)
+     → Dolby speaker PEQ ─ Dolby audio-optimizer EQ (+6 dB volmax) ─ Dolby multiband compressor
+     → psychoacoustic bass (harmonics of <150 Hz content, 150–450 Hz)
+     → bass-band limiter (280 Hz split)  → 135 Hz high-pass
+     → 2 kHz LR4 crossover ─┬─ woofers:  measured EQ → lookahead limiter
+                            └─ tweeters: measured EQ → lookahead limiter
+     → 4-channel ALSA sink (FL/FR woofers, RL/RR tweeters) → WSA8845 amps
+```
+
+## Install
+
+Prerequisites: PipeWire with `pipewire-pulse` (for `pactl`), WirePlumber,
+`alsa-utils`, and LSP Plugins LV2 (Debian: `lsp-plugins-lv2`). Your kernel must
+already expose the speakers (a 4-channel `HiFi__Speaker__sink`).
+
+```bash
+git clone https://github.com/wmantly/asus-zenbook-a16
+cd asus-zenbook-a16
+config/audio/install.sh          # UCM speaker profile (sudo) + PipeWire chain
+pactl info | grep 'Default Sink' # → omarchy_speaker_tuning
+```
+
+The installer backs up anything it replaces. To try a variant, copy a file from
+`config/audio/variants/` over `~/.config/pipewire/omarchy-speaker-tuning.conf.d/90-tuning.conf`
+and run `systemctl --user restart omarchy-speaker-tuning`.
+
+### Optional: amp headroom (read this first)
+
+The kernel caps the amps' digital volume at −3 dB because Linux has no speaker
+protection (Windows has it: SP/SP_VI, which models voice-coil temperature and
+excursion live). That cap is the last loudness gap to Windows.
+[`kmod/wsa-unlimit`](kmod/wsa-unlimit/) is a tiny module that raises it; with it
+the woofers run at +3 dB and the tweeters at −1 dB.
+
+```bash
+kmod/wsa-unlimit/install.sh      # builds for the running kernel; re-run after kernel updates
+kmod/wsa-unlimit/uninstall.sh    # back to the stock cap
+```
+
+**This removes a safety margin, so use it at your own risk.** The software limiters
+stop clipping and over-excursion on bass, but nothing models coil heating during
+long, loud sessions. It's unsigned and taints the kernel. If the module isn't
+loaded, the hook does nothing and you get the stock levels.
+
+## Repository layout
 
 | Path | What |
 |---|---|
-| [`docs/dolby-dax3-port.md`](docs/dolby-dax3-port.md) | The full port: Windows source identification, ADSP analysis, chain architecture, every tuning table (Dolby PEQ, AOP, per-driver EQ, MBC/REG), listening verdicts, open items |
-| [`docs/pipewire-tuning.md`](docs/pipewire-tuning.md) | Live setup & operations: file layout, systemd unit, A/B procedure, verification/recovery, and the hard-won gotchas (default-sink drift, registration delay, PortConfig, pw-dump quirks) |
-| [`docs/sp-vi-speaker-protection.md`](docs/sp-vi-speaker-protection.md) | WSA884x SP/SP_VI speaker-protection status: the upstream v5 patch series, what it needs, and why Hamoa calibration was still broken at RFC time |
-| [`config/`](config/) | The live configs: tuning graph (`90-tuning.conf`), host config, systemd unit, WirePlumber rule, amp-level hook, plus every variant stash and revert point |
-| [`kmod/wsa-unlimit/`](kmod/wsa-unlimit/) | Kernel module raising the WSA amp digital-volume cap, udev rule, install/uninstall |
-| [`tools/`](tools/) | Variant generators and the silent null-sink measurement harness |
-| [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | What is applied on this UX3607OA besides the speaker graph: power, 60 Hz panel, webcam bridge, Mesa 26.1.6, lid suspend, GRUB default |
-| [`config/apply-power-optimizations.sh`](config/apply-power-optimizations.sh) | schedutil, PCIe ASPM and runtime PM, 75/80 charge limit, sysctl, Wi-Fi power save |
-| [`config/laptop-camera-bridge`](config/laptop-camera-bridge) | Republish `ov02c10` as NV12 so Chrome can open it. `config/libcamera/` is the libcamera 0.4.0 `Lut` tuning |
-| [`docs/windows-soundgraph-dump.txt`](docs/windows-soundgraph-dump.txt) | Raw Windows AudioReach soundgraph dump (`pw-dump`-style, 703 lines) showing the injected SP/SP_VI modules — the evidence for the speaker-protection gap |
+| [`config/audio/`](config/audio/) | The live audio setup: graph (`90-tuning.conf`), host config, WirePlumber rule, systemd unit, amp hook, UCM2 profile, installer |
+| [`config/audio/variants/`](config/audio/variants/) | Every A/B variant and revert point (see [its README](config/audio/variants/README.md)) |
+| [`kmod/wsa-unlimit/`](kmod/wsa-unlimit/) | Amp-cap kernel module, udev rule, install/uninstall |
+| [`tools/`](tools/) | Variant generators and a silent null-sink measurement harness |
+| [`docs/dolby-dax3-port.md`](docs/dolby-dax3-port.md) | **The main write-up**: Windows source, the 1/16 dB units finding, every stage and table, measurements, listening log |
+| [`docs/pipewire-tuning.md`](docs/pipewire-tuning.md) | Operating it: file layout, A/B procedure, verification, gotchas |
+| [`docs/sp-vi-speaker-protection.md`](docs/sp-vi-speaker-protection.md) | Speaker protection (SP/SP_VI): upstream patch series status, what a port needs |
+| [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Other fixes on this machine: power, display, webcam, GPU, sleep, GRUB |
+| [`config/camera/`](config/camera/), [`config/power/`](config/power/) | Webcam bridge + libcamera tuning; power optimizations |
+| [`docs/windows-soundgraph-dump.txt`](docs/windows-soundgraph-dump.txt) | Raw Windows AudioReach graph dump — the evidence for the SP/SP_VI gap |
 
-## Current state (2026-12-10, Round 2)
+## Key findings
 
-**Round 2 found the main Windows gap: the DAX3 XML stores levels in 1/16 dB, not
-0.01 dB** (noise gate `-1440` = −90 dB, leveler target `-320` = −20 dB, regulator
-window `-192` = −12 dB — Dolby's DAP convention). The first port ran the AOP at
-16 % strength and missed the `volmax-boost 96` (+6 dB). Details:
-`docs/dolby-dax3-port.md` § "Round 2".
+1. **The DAX3 XML stores levels in 1/16 dB, not 0.01 dB.** The XML itself proves it
+   (noise gate `-1440` = −90 dB). Reading it wrong leaves the audio-optimizer EQ at
+   16 % strength and drops a +6 dB boost. This probably applies to any
+   Dolby-tuned laptop.
+2. **The loudness ceiling is the amps' kernel volume cap, not the tuning.** On real
+   music the woofer limiter already sits at 0 dBFS.
+3. **LSP Plugins default traps in a fixed (headless) chain.** `mb_compressor`
+   `envb` (sidechain tilt) and `mb_limiter` `gb` (gain boost) must both be 0.
+   `mb_limiter` band thresholds didn't limit at all here
+   ([lsp-plugins#689](https://github.com/lsp-plugins/lsp-plugins/issues/689)).
 
-- **Live chain**: app → `omarchy_speaker_tuning` → Dolby speaker PEQ (dpe0..3) →
-  AOP **16D4 at full strength + 6 dB volmax** → Dolby MBC (corrected units) →
-  psychoacoustic bass (|x| harmonics, 150–450 Hz) → **bass-band limiter**
-  (280 Hz LR4 split, −14 dB) → 135 Hz HPF → 2 kHz LR4 crossover → per-driver EQ →
-  lookahead limiters (g_in +5 dB, 0 dBFS) → 4ch ALSA sink.
-- **Amps above the stock cap**: `snd-soc-x1e80100` caps the WSA RX digital volume
-  at 81 (−3 dB). [`kmod/wsa-unlimit`](kmod/wsa-unlimit/) raises the cap
-  (`limit=87`); woofers run 87 (+3 dB), tweeters 83 (−1 dB). The bass limiter
-  exists because 87 without it audibly distorted low bass. **No SP/SP_VI speaker
-  protection is active — this trades a safety margin for loudness.**
-- **Verdict (listen #8)**: "not perfect, but good enough" — roughly Windows-level,
-  from ~3/4 before the amp step.
-- **Revert points**: `90-tuning.conf.pre-units` (Round 1 chain),
-  `kmod/wsa-unlimit/uninstall.sh` (stock cap + 81/77).
-- **Open**: SP/SP_VI driver port (would make the amp headroom safe); Dolby
-  regulator not ported (corrected, it cuts treble 4–8 dB on this machine);
-  `filter_coefficients` blob semantics.
+## How you can help
+
+- **Same laptop?** Install it and report back. Is it close to Windows? Any
+  distortion at high volume? Is your Dolby subsystem ID `16D41043` too (Windows:
+  Device Manager → audio device → Hardware IDs)?
+- **Speaker protection:** the upstream
+  [SP/SP_VI series](https://lore.kernel.org/all/20261204113101.1141644-1-srinivas.kandagatla@oss.qualcomm.com/)
+  is the proper fix for amp headroom. Testing it on Glymur retail hardware is the
+  most valuable next step.
+- **Measurements:** an acoustic sweep (Windows vs. Linux, same mic position)
+  would replace the by-ear verdicts.
+- **Dolby semantics:** the MBC time units, `band_group` field 6 and the
+  `filter_coefficients` blob are still guesses. See the open items in the port doc.
+
+Open an issue or a PR. A short note on how you checked something helps more
+than a polished patch.
 
 ## Quick verify
 
 ```bash
-pactl info | grep -i 'default sink'   # must be omarchy_speaker_tuning
+pactl info | grep -i 'default sink'                       # omarchy_speaker_tuning
 systemctl --user status omarchy-speaker-tuning
-wpctl status | sed -n '/Filters/,$p'  # chain nodes show under Filters
-lsmod | grep wsa_unlimit              # amp cap raised
-amixer -c 0 cget 'name=WSA WSA_RX0 Digital Volume' | tail -1   # 87
+wpctl status | sed -n '/Filters/,$p'                      # chain nodes show under Filters
+lsmod | grep wsa_unlimit                                  # only if you opted in
+amixer -c 0 cget 'name=WSA WSA_RX0 Digital Volume' | tail -1   # 87 with the module, 81 without
 ```

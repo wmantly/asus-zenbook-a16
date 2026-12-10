@@ -11,7 +11,7 @@
 ## 1. Power & Battery Optimization
 - **Issue**: Brand-new install had idle draw ~6.58 W, legacy `ondemand` CPU governor, PCIe ASPM on `default`, PCIe endpoints (`0004:01:00.0` Wi-Fi, `0005:01:00.0` NVMe) pinned to `power/control=on`, Wi-Fi `power_save` forced off (`wifi.powersave = 2`), no battery charge limit (`0`/`0`), NMI watchdog enabled, and 120 Hz display refresh rate.
 - **Why**: `power-profiles-daemon` uses `PlatformDriver: placeholder` on this platform so it doesn't tune governors/PCIe; Wi-Fi power save was disabled in `/etc/NetworkManager/conf.d/wifi-powersave-off.conf`.
-- **Fix**: Created [`config/apply-power-optimizations.sh`](../config/apply-power-optimizations.sh) (with `--revert` support) to configure:
+- **Fix**: Created [`config/power/apply-power-optimizations.sh`](../config/power/apply-power-optimizations.sh) (with `--revert` support) to configure:
   - `schedutil` CPU governor on all 3 clusters (`policy0`, `policy6`, `policy12`) via `tmpfiles.d`
   - PCIe ASPM `powersave` via `tmpfiles.d`
   - Battery charge limits `75%` start / `80%` end on `qcom-battmgr-bat` via `tmpfiles.d`
@@ -34,30 +34,28 @@
 
 ## 3. Audio: Internal Speakers Quiet & Thin vs. Windows
 
-- **Issue**: Internal speakers (`4× WSA8845`: woofers on `FL/FR`, tweeters on `RL/RR`) were quieter and thinner than on Windows. After the first tuning they were better, but short sounds started late and the path could go silent even with the volume slider up.
-
-- **Why the hardware was already at the ceiling**: ALSA power-amp volumes are at max (`6/6`, `0.00 dB`). Codec digital gains are at the UCM ceiling (`WSA_RX0` 81 = −3 dB, `WSA_RX1` 77 = −7 dB, max 81). Turning those knobs further does not add level. Linux was also copying full-range stereo onto all four drivers, so the tweeters played bass they cannot reproduce and the woofers carried the whole band.
-
-- **What Windows still does beyond this graph**: Windows on this machine (BIOS `UX3607OA.312`, Dolby Atmos DAX 3 tuning v115, subsystem `16D41043`) defaults the internal speakers to the music profile.
-  - That music profile's static speaker EQ and audio-optimizer trim are the curves in the PipeWire graph. Its volume leveler, intelligent EQ, and dialog enhancer are off. Movie and Dynamic are the profiles that turn those on, and they react to the program as it plays. The XML stores the settings. The Dolby plugins were not disassembled or reimplemented.
-  - The music profile does enable a multiband compressor and a regulator. Both were ported into a stashed graph (`90-tuning.conf.with-vlldp`) and listened to; neither won against the fixed curve.
-  - `acdb_cal.acdb` on the speaker playback path is soft volume plus two safety limiters a little above full scale. It does not contain the woofer/tweeter split. Windows speaker protection (`SP` / `SP_VI`) is injected into the sound graph at runtime and limits temperature and excursion; it is not a tone curve, and this kernel does not have that driver series.
-
-- **Fix (voicing)**: User PipeWire client `omarchy-speaker-tuning.service`, enabled on `default.target`.
-  - `~/.config/pipewire/omarchy-speaker-tuning.conf` hosts the graph as its own PipeWire client, so a bad graph cannot stop `pipewire-pulse`.
-  - `~/.config/pipewire/omarchy-speaker-tuning.conf.d/90-tuning.conf` is the per-driver measurement for this UX3607OA (Shure MV7+, BIOS `UX3607OA.312`): 135 Hz LR4 high-pass on the woofers, 2 kHz LR4 crossover, woofer and tweeter correction, `+3.23 dB` (`g_in = 1.45`) into a stereo lookahead limiter per pair at −1 dBFS. An earlier transcription of the Dolby curve alone was quieter (`g_in = 0.8017`) and crossed over at 3 kHz on the woofers' breakup, so the measurement stayed as the crossover.
-  - On 2026-12-09 two fixed curves from the owned Windows AUCD XML were placed in front of that crossover. The music-profile speaker PEQ (subsystem `16D41043`) is 1450 Hz `+4.0 dB`, 7900 Hz `−5.0 dB`, 495 Hz `−9.3 dB`, and 380 Hz `−4.0 dB`. The 2600 Hz band stays off, as it does in Dolby. After it, the audio-optimizer speaker trim from the original `12A4` table (`AUCD_DEV_0C29_SUBSYS_12A41043`): twenty bands, about `−0.5` to `+0.6 dB`. The `16D4` reswap of that trim (about `−1.1` to `+0.8 dB`) was tried and set aside as `90-tuning.conf.aop16d4`. These are the stored speaker EQ numbers, not a reimplementation of Dolby's leveler, dialog enhancer, or virtualizer. Listening against Windows: this stack mostly matches.
-  - Playback is 4-channel `FL FR RL RR` into `alsa_output.platform-sound.HiFi__Speaker__sink`. The node apps should use is `omarchy_speaker_tuning` ("Laptop Speakers").
-  - An earlier filter named `effect_input.zenbook_speakers_eq` was stored as the configured default and was not loaded, so sound fell through to the raw sink. That default was replaced.
-  - EasyEffects was running with no preset and `process-all-outputs` true, so it sat on every output. That setting is now false and the empty service was stopped.
-
-- **Fix (path, after the voicing was in place)**:
-  - The raw endpoint is saved in `~/.local/state/wireplumber/default-routes` and had `mute: true`. **Laptop Speakers** feeds that endpoint, so a mute there silences the tuned path even when the slider looks up. It is unmuted and left at 100%. User volume belongs on **Laptop Speakers**. The slider had been at 140%, which only drives the limiter harder, so it was put back to the measured 100%.
-  - `~/.config/wireplumber/wireplumber.conf.d/50-zenbook-speakers.conf` lowers the raw sink's priority, names it "Built-in Speakers (raw)", sets `session.suspend-timeout-seconds = 0`, and sets `resample.quality = 10`. The amps were suspending after about two seconds of silence, so the next sound started late while they woke. Quality 10 is the conversion into the 16-bit amplifiers.
-  - The default source had been pointed at `omarchy_speaker_tuning` (the speaker monitor). It is `alsa_input.platform-sound.HiFi__Mic__source` again.
-  - Chrome had a saved stream target of `easyeffects_sink` in `~/.local/state/wireplumber/stream-properties`. That sink no longer exists, so the target was removed. Restart Chrome if a tab is still silent.
-
-- **Status**: Service enabled and restarted 2026-12-09 20:53 with the `12A4` stack. All four channels link. **Laptop Speakers** is the default sink, unmuted at 100%. Hardware digital gains were left at the UCM values this tuning was measured with. By ear this mostly matches Windows. What a fixed graph still cannot copy is the program-dependent Dolby processing and the Qualcomm speaker protection, described above.
+- **Issue**: The internal speakers (4× WSA8845: woofers on `FL/FR`, tweeters on
+  `RL/RR`) were much quieter and thinner than on Windows.
+- **Fix**: A PipeWire filter-chain that ports the Windows Dolby DAX3 tuning
+  (subsystem `16D41043`, music profile) and adds a crossover, per-driver EQ,
+  dynamics, psychoacoustic bass and limiters, plus an optional module that
+  raises the kernel's −3 dB amp cap. Install with `config/audio/install.sh`; see
+  the [README](../README.md) and the full write-up in
+  [`docs/dolby-dax3-port.md`](dolby-dax3-port.md).
+- **Path pitfalls hit along the way** (still worth checking if sound goes quiet
+  or silent):
+  - A saved `mute: true` on the raw speaker endpoint in
+    `~/.local/state/wireplumber/default-routes` silences the tuned path even
+    with the slider up. Keep the raw sink unmuted at 100% and control volume
+    on **Laptop Speakers**.
+  - Stale saved targets (for example `easyeffects_sink` in
+    `~/.local/state/wireplumber/stream-properties`) send apps to a sink that no
+    longer exists. Remove them and restart the app.
+  - EasyEffects with `process-all-outputs` true sits on every output; turn it off.
+  - The amps suspended after ~2 s of silence, so the next sound started late.
+    `50-zenbook-speakers.conf` sets `session.suspend-timeout-seconds = 0`.
+- **Status (2026-12-10)**: close to Windows by ear. The remaining gap is speaker
+  protection (SP/SP_VI), see [`sp-vi-speaker-protection.md`](sp-vi-speaker-protection.md).
 
 ---
 

@@ -1,0 +1,2 @@
+# Let members of the video group flip the camera privacy switch without a password.
+%video ALL=(root) NOPASSWD: /usr/local/sbin/zenbook-camera-privacy

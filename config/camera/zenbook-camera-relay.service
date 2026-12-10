@@ -1,0 +1,12 @@
+[Unit]
+Description=Zenbook A16 webcam as an on-demand YUY2 PipeWire camera (for Chrome)
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+ExecStart=%h/.local/bin/zenbook-camera-relay
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

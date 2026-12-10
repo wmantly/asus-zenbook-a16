@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Toggle Camera Privacy
+Comment=Power the webcam off or on and set the camera-key LED
+Icon=camera-web
+Exec=zenbook-camera-key
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=true

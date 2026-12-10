@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""On-demand YUY2 PipeWire camera for the Zenbook A16 OV02C10 sensor.
+
+libcamera's software ISP only outputs RGB, and Chrome's PipeWire camera path
+only handles YUY2 from a stream node like this one (NV12 and I420 crash its
+video capture service, Chrome 159). This publishes a permanent PipeWire
+Video/Source node ("Laptop Camera", YUY2 1280x720@30) and runs the real camera
+only while something is linked to it, so the sensor stays powered down when
+no application is using it. While the camera is off the node carries one
+black frame per second, so it keeps a negotiated format and stays linkable.
+
+Chrome also needs: chrome://flags/#enable-webrtc-pipewire-camera enabled, and
+the portal permission store allowing the camera for host apps (see README).
+"""
+import subprocess
+import sys
+
+import gi
+gi.require_version('Gst', '1.0')
+gi.require_version('GLib', '2.0')
+from gi.repository import GLib, Gst
+
+CAMERA = '/base/soc@0/cci@ac16000/i2c-bus@1/camera@36'
+NODE = 'laptop_camera'
+W, H, FPS = 1280, 720, 30
+CAPS = f'video/x-raw,format=YUY2,width={W},height={H},framerate={FPS}/1'
+PRIVACY_LED = '/sys/class/leds/white:indicator/brightness'
+STOP_AFTER = 2    # seconds without a consumer before the sensor powers down
+BLACK = bytes([16, 128]) * (W * H)   # YUY2 black (Y=16, U/V=128)
+
+Gst.init(None)
+sink = Gst.parse_launch(
+    f'appsrc name=src is-live=true format=time do-timestamp=true caps="{CAPS}" '
+    f'! queue leaky=downstream max-size-buffers=2 ! pipewiresink name=pw mode=provide sync=false')
+props = Gst.Structure.new_empty('props')
+# media.type is required: WirePlumber 0.5.12's linking scripts fail on nodes without it.
+for key, value in (('media.class', 'Video/Source'), ('media.type', 'Video'),
+                   ('media.role', 'Camera'), ('node.name', NODE),
+                   ('node.description', 'Laptop Camera'), ('priority.session', '3000')):
+    props.set_value(key, value)
+sink.get_by_name('pw').set_property('stream-properties', props)
+appsrc = sink.get_by_name('src')
+camera = None
+idle = 0
+
+
+def led(on):
+    try:
+        with open(PRIVACY_LED, 'w') as f:
+            f.write('1' if on else '0')
+    except OSError:
+        pass
+
+
+def on_sample(appsink):
+    sample = appsink.emit('pull-sample')
+    if sample:
+        # Drop the camera pipeline's timestamps; appsrc (do-timestamp) restamps
+        # with its own clock. Foreign timestamps make the sink discard frames.
+        buf = sample.get_buffer().copy()
+        buf.pts = buf.dts = Gst.CLOCK_TIME_NONE
+        appsrc.emit('push-buffer', buf)
+    return Gst.FlowReturn.OK
+
+
+def on_camera_error(bus, msg):
+    err, _ = msg.parse_error()
+    print(f'camera error: {err.message}', file=sys.stderr, flush=True)
+    GLib.idle_add(stop_camera)
+
+
+def start_camera():
+    global camera
+    if camera:
+        return
+    camera = Gst.parse_launch(
+        f'libcamerasrc camera-name={CAMERA} ! videoconvert ! videoscale '
+        f'! videorate drop-only=true ! {CAPS} '
+        f'! appsink name=out emit-signals=true max-buffers=2 drop=true sync=false')
+    camera.get_by_name('out').connect('new-sample', on_sample)
+    bus = camera.get_bus()
+    bus.add_signal_watch()
+    bus.connect('message::error', on_camera_error)
+    if camera.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+        print('camera failed to start (privacy switch off?)', file=sys.stderr, flush=True)
+        stop_camera()
+        return
+    led(True)
+    print('camera on', flush=True)
+
+
+def stop_camera():
+    global camera
+    if not camera:
+        return False
+    camera.set_state(Gst.State.NULL)
+    camera.get_bus().remove_signal_watch()
+    camera = None
+    led(False)
+    print('camera off', flush=True)
+    return False
+
+
+def has_consumer():
+    lines = subprocess.run(['pw-link', '-l', '-o'], capture_output=True, text=True).stdout.splitlines()
+    return any(line.startswith(f'{NODE}:') and i + 1 < len(lines)
+               and lines[i + 1].lstrip().startswith('|->')
+               for i, line in enumerate(lines))
+
+
+def tick():
+    global idle
+    if has_consumer():
+        idle = 0
+        start_camera()
+    elif camera:
+        idle += 1
+        if idle >= STOP_AFTER:
+            stop_camera()
+    if not camera:
+        appsrc.emit('push-buffer', Gst.Buffer.new_wrapped(BLACK))
+    return True
+
+
+sink.set_state(Gst.State.PLAYING)
+led(False)
+tick()
+GLib.timeout_add(1000, tick)
+try:
+    GLib.MainLoop().run()
+finally:
+    stop_camera()
+    sink.set_state(Gst.State.NULL)

@@ -6,8 +6,8 @@ bring-up from [FixItFoundry/zenbook-a16-linux](https://github.com/FixItFoundry/z
 
 - **Hardware**: Snapdragon X2 Elite (`qcom,glymur`), 4× WSA8845 smart amps over
   SoundWire (woofer + tweeter per side)
-- **Tested on**: Debian 13 (trixie), kernel 7.3.6 (custom build), PipeWire 1.4.2,
-  WirePlumber 0.5.8, LSP Plugins 1.2.21
+- **Tested on**: Debian 13 (trixie), kernel 7.3.6 (FixItFoundry revision 16), PipeWire 1.6.9,
+  WirePlumber 0.5.12, libcamera 0.7.1 (all three from trixie-backports), LSP Plugins 1.2.21
 
 Windows ships a host-side **Dolby DAX3** audio processor with per-machine tuning
 files. Linux has nothing equivalent, so this repo ports that tuning into a PipeWire
@@ -71,6 +71,20 @@ stop clipping and over-excursion on bass, but nothing models coil heating during
 long, loud sessions. It's unsigned and taints the kernel. If the module isn't
 loaded, the hook does nothing and you get the stock levels.
 
+## Other fixes on this machine
+
+| What | Where | State |
+|---|---|---|
+| **Webcam in Chrome** (on-demand PipeWire relay, sensor off when idle) | [`config/camera/`](config/camera/) | Works, meeting-grade quality |
+| **Camera privacy key + LED** (powers the sensors off) | `config/camera/install.sh --privacy` | Works; bind the key once in KDE |
+| **Mic-mute key LED** | [`config/leds/`](config/leds/) | Works |
+| **Local LLM speed** (Ollama 5.9 → 22 tok/s; GPU not worth it yet) | [`docs/llm-performance.md`](docs/llm-performance.md) | Done |
+| Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain being re-measured |
+
+> ⚠️ Don't load Debian 13's `v4l2loopback-dkms` 0.15.0 on kernel ≥ 6.18. It
+> oopses on the first device query and, if it's loaded at boot, the machine won't
+> boot. Details in [`config/camera/README.md`](config/camera/README.md).
+
 ## Repository layout
 
 | Path | What |
@@ -82,8 +96,11 @@ loaded, the hook does nothing and you get the stock levels.
 | [`docs/dolby-dax3-port.md`](docs/dolby-dax3-port.md) | **The main write-up**: Windows source, the 1/16 dB units finding, every stage and table, measurements, listening log |
 | [`docs/pipewire-tuning.md`](docs/pipewire-tuning.md) | Operating it: file layout, A/B procedure, verification, gotchas |
 | [`docs/sp-vi-speaker-protection.md`](docs/sp-vi-speaker-protection.md) | Speaker protection (SP/SP_VI): upstream patch series status, what a port needs |
-| [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Other fixes on this machine: power, display, webcam, GPU, sleep, GRUB |
-| [`config/camera/`](config/camera/), [`config/power/`](config/power/) | Webcam bridge + libcamera tuning; power optimizations |
+| [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Log of every fix: power, display, audio, webcam, GPU, sleep, GRUB, kernel, LEDs, LLM |
+| [`config/camera/`](config/camera/) | Webcam relay, libcamera 0.7 tuning, privacy switch, installer ([README](config/camera/README.md)) |
+| [`config/leds/`](config/leds/) | Mic-mute key LED service |
+| [`config/power/`](config/power/) | Power optimizations |
+| [`docs/llm-performance.md`](docs/llm-performance.md) | Ollama/llama.cpp benchmarks: threads, speculative draft, Vulkan |
 | [`docs/windows-soundgraph-dump.txt`](docs/windows-soundgraph-dump.txt) | Raw Windows AudioReach graph dump — the evidence for the SP/SP_VI gap |
 
 ## Key findings

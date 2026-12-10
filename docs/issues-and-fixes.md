@@ -2,7 +2,7 @@
 
 **Hardware / OS Baseline**
 - **Laptop**: ASUS Zenbook A16 `UX3607OA` (Qualcomm Snapdragon X2 Elite / `qcom,glymur`, 18 cores, `aarch64`)
-- **OS / Kernel**: Debian 13 (`trixie`), kernel `7.3.6-ZenbookA16-20261129-final1-a16pkg16+`
+- **OS / Kernel**: Debian 13 (`trixie`), kernel `7.3.6-ZenbookA16-20261209-final1-a16pkg16+` (FixItFoundry revision 16), PipeWire 1.6.9 / WirePlumber 0.5.12 / libcamera 0.7.1 from `trixie-backports`
 - **Desktop**: KDE Plasma on Wayland (`eDP-1` 2880×1800 OLED)
 - **Upstream Bringup Repo**: https://github.com/FixItFoundry/zenbook-a16-linux (provides `/usr/share/zenbook-a16/` configs for `s2idle`, USB/SD runtime PM, devfreq polling, and UCM2 audio routing)
 
@@ -20,7 +20,7 @@
   - `wifi.powersave = 3` in NetworkManager
   - Display: `kscreen-doctor output.eDP-1.mode.2` switches `eDP-1` from 120 Hz to 60 Hz on battery.
 - **Status**: Applied. Governors are `schedutil`, charge limits are 75/80, ASPM policy is `powersave`, the PCIe runtime-PM rule and the sysctl file are installed. Wi-Fi power save is on via `/etc/NetworkManager/conf.d/zz-wifi-powersave-on.conf` (`wifi.powersave = 3`), which is read after `wifi-powersave-off.conf`. The panel is on `2880×1800@60`.
-- **Note / Do Not Touch**: Keep `clk_ignore_unused pd_ignore_unused` in `/etc/default/grub` and `s2idle` in `/usr/share/zenbook-a16/glymur-s2idle.conf` unless upstream `zenbook-a16-linux` indicates otherwise.
+- **Boot options**: `clk_ignore_unused pd_ignore_unused` were removed from `/etc/kernel/cmdline` (which the A16 GRUB entries use) and `/etc/default/grub` on 2026-12-10. FixItFoundry dropped them in revision 14 and measured full `s2idle` collapse without them. Keep `s2idle` in `/usr/share/zenbook-a16/glymur-s2idle.conf`.
 
 ---
 
@@ -59,18 +59,21 @@
 
 ---
 
-## 4. Webcam: `ov02c10` / `hm1092` SoftwareISP Failing to Initialize
-- **Issue**: Built-in webcam didn't work.
-- **Why**: `wireplumber` logs showed `IPASoft: Algorithm 'Adjust' not found` -> `SoftwareIsp: IPA init failed` -> `Failed to create software ISP, disabling software debayering`. The `/usr/share/zenbook-a16/libcamera/ipa/simple/{ov02c10,hm1092}.yaml` tuning files use `Adjust:` (from newer libcamera), whereas Debian 13 ships `libcamera v0.4.0`, which uses `Lut:` instead.
+## 4. Webcam: no picture, then nothing in Chrome
+- **Issue**: The built-in webcam didn't work, and later Chrome reported *NotFoundError: Requested device not found*.
+- **Why**: Several layers, each hiding the next (details in [`config/camera/README.md`](../config/camera/README.md)):
+  - Debian 13's libcamera 0.4 can't debayer the OV02C10's 10-bit packed format (`Unsupported input format R10_CSI2P`).
+  - After upgrading to libcamera 0.7.1, the old 0.4-era tuning files in `~/.config/libcamera/ipa/simple/` used a `Lut` algorithm that 0.7 rejects (`IPA init failed`).
+  - libcamera outputs only RGB. Debian's PipeWire has only a dummy video converter, and Chrome 159 only handles YUY2 from a stream-provided node: NV12 and I420 crash its video capture service.
+  - WirePlumber 0.5.12 can't link a video node that lacks `media.type`. This is also why the old `laptop-camera-bridge` never worked.
+  - The desktop portal's permission store had `devices/camera` = `no` for host apps, so Chrome's `AccessCamera` call was silently refused.
 - **Fix**:
-  - Created user-local libcamera 0.4.0-compatible IPA configs at `~/.config/libcamera/ipa/simple/ov02c10.yaml` and `hm1092.yaml` using `Lut:` instead of `Adjust:`.
-  - Set `LIBCAMERA_IPA_CONFIG_PATH=/home/william/.config/libcamera/ipa:/usr/share/libcamera/ipa` in `~/.config/environment.d/90-libcamera-ipa.conf` and the active systemd user environment, then restarted `pipewire` and `wireplumber`.
-  - Verified `IPA init failed` and `disabling software debayering` errors are gone in `journalctl --user -u wireplumber`.
-- **Chrome**: The PipeWire camera flag was already on. Chrome's process starts with `WebRtcPipeWireCamera`, so the flag is doing its job. PipeWire offers the `ov02c10` only as raw `RGBA`. Chrome's PipeWire camera path accepts `NV12`, `YUY2`, `I420`, and `UYVY`, and rejects `RGBA`, so the preview stays blank. Turning the flag off does not help on Wayland, because Chrome then has no other way to reach the camera. A second node, also named "Built-in Front Camera", is the IR sensor `hm1092` and offers no picture formats.
-- **What was done**: `laptop-camera.service` (enabled on login) runs `~/.local/bin/laptop-camera-bridge`. It reads the front `ov02c10` at `/base/soc@0/cci@ac16000/i2c-bus@1/camera@36`, converts the frames to `NV12` 1280×720, and publishes a PipeWire camera named **LaptopCamera** (`node.name=laptop_camera`, `media.role=Camera`). That node is the default video source. The camera stays open while the service is running.
-- **How to use it**: Reload the Chrome page that asks for the camera and choose **LaptopCamera**. Do not choose **Built-in Front Camera**. Those two entries are the raw sensor and the infrared camera, and Chrome still cannot use either of them.
-- **What this does not fix**: The picture can still look green and washed out. The bridge only changes the format. libcamera 0.4.0 has no `ov02c10` gain helper (`IPASoft: Failed to create camera sensor helper for ov02c10`), so automatic exposure still clips and white balance goes green. The measured fix is libcamera 0.8.0 plus the pending `ov02c10` helper (black level 4096, linear gain 1/16). Debian does not ship that version.
-- **Stop / start**: `systemctl --user stop laptop-camera.service` turns the bridge off. `systemctl --user start laptop-camera.service` turns it back on. It starts again at the next login.
+  - `trixie-backports`: libcamera 0.7.1, PipeWire 1.6.9, WirePlumber 0.5.12, plus FixItFoundry's 0.7 tuning files.
+  - [`config/camera/zenbook-camera-relay`](../config/camera/zenbook-camera-relay): an on-demand PipeWire camera **"Laptop Camera"** (YUY2 1280×720@30). The sensor powers up only while an app uses it, with the white LED by the lens on. Raw libcamera nodes are hidden. The portal permission is set to `yes`.
+  - Install: `config/camera/install.sh`, and enable `chrome://flags/#enable-webrtc-pipewire-camera`.
+- **Status**: Working in Chrome at 30 fps; the sensor is suspended when idle. The old bridge was removed.
+- **Quality**: Awful but workable for meetings. It's a 2 MP raw sensor run through libcamera's software ISP with only black-level tuning: soft, noisy, flat colour, and dim in low light. Windows uses Qualcomm's hardware ISP with full tuning. Better results would need a calibrated tuning file (CCM, lens shading) or the pending upstream `ov02c10` sensor helper.
+- **Warning**: Do not use Debian's `v4l2loopback-dkms` 0.15.0 on kernel ≥ 6.18. It oopses in `vidioc_querycap` as soon as udev probes the device, and with it in `/etc/modules-load.d` the machine wouldn't boot (recovered from a live USB, 2026-12-10). Fixed upstream in 0.15.3.
 
 ---
 
@@ -93,6 +96,33 @@
 - **Status**: Config reloaded. Next close-the-lid or 10-minute idle on battery should enter `s2idle`. Confirm in the morning that the charge history has a gap instead of a point every half hour.
 
 ## 7. GRUB Default Kernel Selection
-- **Issue**: GRUB defaults to `7.4.0-rc4+qcom-next-20261201-g7a535f841376` instead of the working `7.3.6-ZenbookA16-20261129-final1-a16pkg16+` kernel.
-- **Why**: `/etc/default/grub.d/99-zenbook-a16-default.cfg` had `GRUB_DEFAULT` pointed at the `7.4.0-rc4+qcom-next-20261201-g7a535f841376` entry.
-- **Fix**: `/etc/default/grub.d/99-zenbook-a16-default.cfg` sets `GRUB_DEFAULT` to `zenbook-a16-7.3.6-ZenbookA16-20261129-final1-a16pkg16+`, the working kernel with its device tree. The `7.4.0-rc4+qcom-next` entry is no longer the default.
+- **Where the default lives**: `/etc/default/grub.d/99-zenbook-a16-default.cfg` sets `GRUB_DEFAULT`, and it overrides `/etc/default/grub`. Editing only `/etc/default/grub` changes nothing.
+- **History**: The default once pointed at an unbootable `7.4.0-rc4+qcom-next-20261201` entry. It was moved to `zenbook-a16-7.3.6-ZenbookA16-20261129-final1-a16pkg16+`.
+- **Current (2026-12-10)**: The revision 16 kernel was first booted once with `grub-reboot zenbook-a16-7.3.6-ZenbookA16-20261209-final1-a16pkg16+`, with the 20261129 kernel kept as a fallback. To make it the default:
+  ```
+  sudo sed -i 's/20261129-final1/20261209-final1/' /etc/default/grub.d/99-zenbook-a16-default.cfg && sudo update-grub
+  ```
+
+---
+
+## 8. Kernel update to FixItFoundry revision 16 (2026-12-10)
+- **Why**: The local "pkg16" kernel was built on 2026-12-07 from the revision 15 tree. FixItFoundry's official revision 16 (181 patches, tree `a1e121e18233`) added the SoundWire clock-stop wait, the qmp-combo runtime-resume deadlock fix, hid-asus keyboard backlight off in `s2idle`, GMU sync_state v2, the Glymur DisplayPort PHY v7 series, eDP link-training retry v2, and an MHI NULL guard.
+- **How**: Shallow clone `v7.3.6` stable (`1a0388846138`), then `JOBS=12 BUILD_RPM=0 BUILD_DEB=1 kernel/stable/build.sh ~/dev/linux-stable ~/dev/a16-build/pkg16` from their repo. It builds `linux-image`, `zenbook-a16-support` and `zenbook-a16-kernel` DEBs, and writes nothing outside the output directory. Install all three together with `apt install ./*.deb`. The amp module ([`kmod/wsa-unlimit`](../kmod/wsa-unlimit/)) can be built for the new kernel before booting it: `make -C <bundle>/lib/modules/<release>/build M=$PWD modules`.
+- **Firmware**: FixItFoundry's `iso/glymur-fetch-firmware.sh --check` passes all 13 checks (A16 Wi-Fi board data through `board.bin`, current topology layout).
+- **Status**: Booted cleanly with no failed units. The only taint is the out-of-tree `wsa_unlimit`. Amps came up at 87/83, and camera and audio work.
+
+---
+
+## 9. Keyboard lights: mic-mute and camera keys
+- **Issue**: Neither key's LED did anything.
+- **Why**: The LEDs exist as GPIO LEDs (`orange:micmute`, `orange:indicator`), but the kernel's `audio-micmute` trigger needs `CONFIG_LEDS_TRIGGER_AUDIO`, which the A16 config leaves off. Nothing drove the camera LED. The camera key itself works (`KEY_CAMERA`, which reaches KDE as `XF86WebCam`).
+- **Fix**:
+  - Mic mute: [`config/leds/zenbook-micmute-led`](../config/leds/zenbook-micmute-led), a user service that follows the default source's mute state through `pactl subscribe`. Install with `config/leds/install.sh`.
+  - Camera: `config/camera/install.sh --privacy` installs a root helper (narrow sudoers rule for the `video` group) that unbinds or rebinds the OV02C10/HM1092 drivers and sets the orange LED, plus a KDE launcher. Bind the key once in System Settings → Keyboard → Shortcuts. Writing `_launch=Camera` into `kglobalshortcutsrc` doesn't work: KDE blanks it at login.
+- **Status**: Mic-mute LED working. Camera switch tested both ways; the camera comes back cleanly after `on`.
+
+---
+
+## 10. Local LLM speed
+- **Issue**: Ollama was slow (about 6 tok/s on a 26B IQ4_NL model).
+- **Why / Fix**: Ollama defaulted to 18 threads, and generation collapses past 12 on this chip. The model's speculative draft also halved the speed. A Modelfile with `num_thread 12` and `draft_num_predict 0` brings it to **22–23 tok/s**. The Adreno GPU (Vulkan/turnip) is 5× slower at generation for now. Full numbers: [`docs/llm-performance.md`](llm-performance.md).

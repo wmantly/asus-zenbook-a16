@@ -1,0 +1,42 @@
+#!/bin/bash
+# Camera privacy switch for the Zenbook A16 camera key.
+#   off    unbind the OV02C10 RGB and HM1092 IR sensors (powered down, no
+#          application can open them) and light the orange camera-key LED
+#   on     rebind the sensors and turn the LED off
+#   toggle / status
+# Runs as root; the session reaches it through a narrow sudoers rule.
+set -eu
+led=/sys/class/leds/orange:indicator/brightness
+sensor_drivers=(ov02c10 hm1092)
+
+# I2C device for a sensor driver, found by name (bus numbers are not fixed).
+dev_of() {
+    local d
+    for d in /sys/bus/i2c/devices/*; do
+        [[ $(cat "$d/name" 2>/dev/null) == "$1" ]] && { basename "$d"; return; }
+    done
+}
+
+state() { local d; d=$(dev_of ov02c10); [[ -n $d && -e /sys/bus/i2c/drivers/ov02c10/$d ]] && echo on || echo off; }
+
+set_state() {
+    local want=$1 drv dev
+    for drv in "${sensor_drivers[@]}"; do
+        dev=$(dev_of "$drv")
+        [[ -n $dev ]] || continue
+        if [[ $want == off && -e /sys/bus/i2c/drivers/$drv/$dev ]]; then
+            echo "$dev" > "/sys/bus/i2c/drivers/$drv/unbind"
+        elif [[ $want == on && ! -e /sys/bus/i2c/drivers/$drv/$dev ]]; then
+            echo "$dev" > "/sys/bus/i2c/drivers/$drv/bind" || true
+        fi
+    done
+    [[ $want == off ]] && echo 1 > "$led" || echo 0 > "$led"
+}
+
+case ${1:-status} in
+    on|off) set_state "$1" ;;
+    toggle) [[ $(state) == on ]] && set_state off || set_state on ;;
+    status) ;;
+    *) echo "usage: ${0##*/} on|off|toggle|status" >&2; exit 2 ;;
+esac
+echo "camera $(state)"

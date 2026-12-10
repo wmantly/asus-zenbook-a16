@@ -1,0 +1,13 @@
+[Unit]
+Description=Zenbook A16 mic-mute key LED follows the default microphone
+After=pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.local/bin/zenbook-micmute-led
+ExecStopPost=-/bin/sh -c 'echo 0 > /sys/class/leds/orange:micmute/brightness'
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

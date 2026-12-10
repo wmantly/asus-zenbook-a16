@@ -1,0 +1,4 @@
+#!/bin/sh
+# Bound to the camera key in KDE: flip the privacy switch and show the result.
+msg=$(sudo -n /usr/local/sbin/zenbook-camera-privacy toggle 2>&1)
+kdialog --title Camera --passivepopup "$msg" 2

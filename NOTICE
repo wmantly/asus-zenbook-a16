@@ -6,9 +6,9 @@ The repository is MIT-licensed (see LICENSE), with these exceptions:
   version 2 only (SPDX: GPL-2.0-only), as required for a Linux kernel module.
   See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
-- config/audio/ucm2/ is licensed under the BSD 3-Clause License
-  (SPDX: BSD-3-Clause), matching upstream alsa-ucm-conf, so it can be
-  submitted there.
+- The A16 kernel, device tree and UCM2 speaker profile this setup runs on
+  come from FixItFoundry/zenbook-a16-linux (GPL-2.0-only) and are not
+  included here.
 
 - Third-party material is not covered by this license. Tuning values derived
   from the ASUS/Dolby Windows driver files, and docs/windows-soundgraph-dump.txt

@@ -1,8 +1,12 @@
 #!/bin/sh
 # Install the Zenbook A16 (UX3607OA) speaker tuning for the current user.
+# Needs no root.
 #
-#   config/audio/install.sh            # UCM profile (sudo) + PipeWire chain
-#   config/audio/install.sh --no-ucm   # skip the system UCM profile
+#   config/audio/install.sh
+#
+# Requires the A16 kernel + support packages from
+# https://github.com/FixItFoundry/zenbook-a16-linux (zenbook-a16-support ships
+# the UCM2 speaker profile this chain sits on top of).
 #
 # Existing files are backed up as <file>.bak-<timestamp>. The amp-cap module
 # (kmod/wsa-unlimit) is NOT installed here: it is an explicit opt-in, see its
@@ -10,7 +14,6 @@
 set -e
 cd "$(dirname "$0")"
 TS=$(date +%Y%m%d-%H%M%S)
-UCM=1; [ "$1" = "--no-ucm" ] && UCM=0
 
 die() { echo "error: $*" >&2; exit 1; }
 put() {  # put SRC DEST MODE
@@ -29,17 +32,11 @@ LSP=""; for d in /usr/lib/lv2 /usr/local/lib/lv2 /usr/lib64/lv2 "$HOME/.lv2"; do
 [ -n "$LSP" ] || die "LSP Plugins LV2 not found (Debian: lsp-plugins-lv2)"
 echo "pipewire $(pipewire --version | sed -n 's/.*libpipewire //p'), LSP at $LSP"
 
-# --- system: UCM2 speaker profile -------------------------------------------
-if [ $UCM = 1 ]; then
-    echo "UCM2 profile (sudo):"
-    U=/usr/share/alsa/ucm2
-    sudo install -D -m644 ucm2/Qualcomm/zenbook-a16/HiFi.conf $U/Qualcomm/zenbook-a16/HiFi.conf
-    sudo install -D -m644 ucm2/conf.d/glymur/GLYMUR-ASUS-Zenbook-A16-UX3607OA.conf \
-        $U/conf.d/glymur/GLYMUR-ASUS-Zenbook-A16-UX3607OA.conf
-    sudo ln -sf GLYMUR-ASUS-Zenbook-A16-UX3607OA.conf \
-        $U/conf.d/glymur/ASUSTeKCOMPUTERINC.-ZenbookA16UX3607OA-1.0-UX3607OA.conf
-    echo "  installed under $U"
-fi
+# --- system: UCM2 speaker profile (from FixItFoundry's zenbook-a16-support) --
+[ -f /usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf ] || die "A16 UCM2 profile missing.
+  Install zenbook-a16-support from https://github.com/FixItFoundry/zenbook-a16-linux
+  (Omarchy: asus-zenbook-a16-support) and reboot, then re-run this."
+echo "UCM2 profile: present"
 
 # --- user: PipeWire chain, WirePlumber rule, systemd unit, amp hook ---------
 echo "User files:"

@@ -4,8 +4,9 @@ How the tuning chain runs on this machine, and everything learned operating it.
 
 ## File layout
 
-Everything below is installed by `config/audio/install.sh` (the UCM profile
-with sudo); the amp-cap pieces by `kmod/wsa-unlimit/install.sh`.
+Everything below is installed by `config/audio/install.sh` except the UCM
+profile (FixItFoundry's `zenbook-a16-support`); the amp-cap pieces by
+`kmod/wsa-unlimit/install.sh`.
 
 ```
 ~/.config/pipewire/
@@ -14,8 +15,8 @@ with sudo); the amp-cap pieces by `kmod/wsa-unlimit/install.sh`.
     └── 90-tuning.conf                       # THE GRAPH (repo: config/audio/90-tuning.conf)
                                              # variants: config/audio/variants/ (see its README)
 
-/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf   # UCM speaker/mic profile (repo: config/audio/ucm2/)
-/usr/share/alsa/ucm2/conf.d/glymur/GLYMUR-ASUS-Zenbook-A16-UX3607OA.conf (+ DMI-name symlink)
+/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf   # UCM speaker/mic profile, from FixItFoundry's
+/usr/share/alsa/ucm2/conf.d/glymur/...UX3607OA.conf   #   zenbook-a16-support package (not in this repo)
 
 ~/.config/wireplumber/wireplumber.conf.d/
 └── 50-zenbook-speakers.conf                 # ALSA sink rules:
@@ -180,8 +181,8 @@ prove what apps hit. Use plain auto-target for the real test.
   77/81 = −7 dB; RX_MIX 84/124 = 0 dB; PA 6/6 = 0 dB max. All at/near
   ceiling — the ALSA path is not the loudness gap. hw: S16_LE 4ch 48 kHz,
   period 480.
-- UCM2: hand-written profile
-  `/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf` (+
-  `conf.d/glymur/ASUSTeKCOMPUTERINC.-ZenbookA16UX3607OA-1.0-UX3607OA.conf`
+- UCM2: profile from FixItFoundry's `zenbook-a16-support` package
+  (`dpkg -S` confirms ownership), `/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf`
+  (+ `conf.d/glymur/ASUSTeKCOMPUTERINC.-ZenbookA16UX3607OA-1.0-UX3607OA.conf`
   symlink) sets RX0=81/RX1=77 ×2 codecs, PA=6 ×4, COMP on, VISENSE off —
   matches live state exactly; the weq/teq tuning was ear-validated at 81/77.

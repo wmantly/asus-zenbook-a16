@@ -194,7 +194,7 @@ probes narrowed the field.
 
 **ALSA volume path ruled out.** Card 0 (`GLYMURASUSZenbo`; `amixer` needs
 `-c 0` — the PipeWire alias `platform-sound` is invalid there). Live values
-match the hand-written UCM2 profile
+match the UCM2 profile from FixItFoundry's `zenbook-a16-support` package
 (`/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf`) exactly:
 
 | Control | Value | Meaning |

@@ -1,7 +1,8 @@
 # ASUS Zenbook A16 (UX3607OA) on Linux — speaker tuning & notes
 
 Getting Windows-class sound out of the ASUS Zenbook A16 **UX3607OA** speakers on
-Linux, plus the other fixes this machine needed.
+Linux, plus the other fixes this machine needed. It builds on the hardware
+bring-up from [FixItFoundry/zenbook-a16-linux](https://github.com/FixItFoundry/zenbook-a16-linux).
 
 - **Hardware**: Snapdragon X2 Elite (`qcom,glymur`), 4× WSA8845 smart amps over
   SoundWire (woofer + tweeter per side)
@@ -31,14 +32,20 @@ apps → "Laptop Speakers" (omarchy_speaker_tuning, virtual sink)
 
 ## Install
 
-Prerequisites: PipeWire with `pipewire-pulse` (for `pactl`), WirePlumber,
-`alsa-utils`, and LSP Plugins LV2 (Debian: `lsp-plugins-lv2`). Your kernel must
-already expose the speakers (a 4-channel `HiFi__Speaker__sink`).
+Prerequisites:
+
+- The A16 kernel and `zenbook-a16-support` packages from
+  **[FixItFoundry/zenbook-a16-linux](https://github.com/FixItFoundry/zenbook-a16-linux)**,
+  which does the hardware bring-up. Its UCM2 profile provides the 4-channel
+  `HiFi__Speaker__sink` this chain feeds. (Omarchy: their `linux-omarchy` +
+  `asus-zenbook-a16-support`.)
+- PipeWire with `pipewire-pulse` (for `pactl`), WirePlumber, `alsa-utils`, and
+  LSP Plugins LV2 (Debian: `lsp-plugins-lv2`).
 
 ```bash
 git clone https://github.com/wmantly/asus-zenbook-a16
 cd asus-zenbook-a16
-config/audio/install.sh          # UCM speaker profile (sudo) + PipeWire chain
+config/audio/install.sh          # PipeWire chain, WirePlumber rule, systemd unit (no root)
 pactl info | grep 'Default Sink' # → omarchy_speaker_tuning
 ```
 
@@ -68,7 +75,7 @@ loaded, the hook does nothing and you get the stock levels.
 
 | Path | What |
 |---|---|
-| [`config/audio/`](config/audio/) | The live audio setup: graph (`90-tuning.conf`), host config, WirePlumber rule, systemd unit, amp hook, UCM2 profile, installer |
+| [`config/audio/`](config/audio/) | The live audio setup: graph (`90-tuning.conf`), host config, WirePlumber rule, systemd unit, amp hook, installer |
 | [`config/audio/variants/`](config/audio/variants/) | Every A/B variant and revert point (see [its README](config/audio/variants/README.md)) |
 | [`kmod/wsa-unlimit/`](kmod/wsa-unlimit/) | Amp-cap kernel module, udev rule, install/uninstall |
 | [`tools/`](tools/) | Variant generators and a silent null-sink measurement harness |
@@ -121,8 +128,8 @@ amixer -c 0 cget 'name=WSA WSA_RX0 Digital Volume' | tail -1   # 87 with the mod
 
 ## License
 
-MIT ([LICENSE](LICENSE)); see [NOTICE](NOTICE) for the exceptions: `kmod/wsa-unlimit/` (GPL-2.0-only) and the UCM2
-profile in `config/audio/ucm2/` (BSD-3-Clause, like upstream alsa-ucm-conf).
+MIT ([LICENSE](LICENSE)); see [NOTICE](NOTICE) for the exceptions:
+`kmod/wsa-unlimit/` is GPL-2.0-only.
 Values derived from the vendor's Windows driver files are third-party material
 included for interoperability research and are not covered by the license. Not
 affiliated with ASUS, Dolby or Qualcomm.

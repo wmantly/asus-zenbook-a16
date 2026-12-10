@@ -12,6 +12,9 @@ ExecStart=/usr/bin/pipewire -c omarchy-speaker-tuning.conf
 # registered (~2 s after start). A restart or a node glitch can otherwise
 # leave the default on an HDMI/ALSA sink and bypass the chain entirely.
 ExecStartPost=/bin/sh -c 'i=0; while [ $i -lt 20 ]; do pactl set-default-sink omarchy_speaker_tuning 2>/dev/null && exit 0; i=$((i+1)); sleep 0.25; done; exit 0'
+# Amp levels above the stock cap (needs the wsa_unlimit module; no-op without
+# it). '-' = never fail the unit over it.
+ExecStartPost=-%h/.local/bin/zenbook-amp-levels
 Restart=on-failure
 RestartSec=2
 

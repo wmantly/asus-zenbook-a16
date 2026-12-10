@@ -125,7 +125,7 @@ BW  = log2(edge[k+1]/edge[k]);  edges = geometric means of adjacent centers
 g_N = 10^(dB/20)   (LSP calc_apo_filter inverts with A = sqrt(fGain) ⇒ 10^(dB/20))
 ```
 
-**Gains (0.01 dB):**
+**Gains (raw XML values — ⚠ these are 1/16 dB, see Round 2; the Round-1 port read them as 0.01 dB):**
 
 | Table | 20 band gains | Range |
 |---|---|---|
@@ -140,7 +140,7 @@ Q is identical for both tables (same center grid): 0.7553, 1.2131, 2.3511,
 the verified subsystem source — the deeper 16D4 cuts at 844/1031 Hz
 (−1.12/−1.13 dB) likely suit ASUS's reference units better than this one.
 
-### Dolby vlldp dynamics (validated, stashed inactive)
+### Dolby vlldp dynamics (Round-1 port, stashed inactive — ⚠ wrong units, see Round 2)
 
 **MBC** (`mb_compressor_stereo`, 4 Dolby groups → LSP bands 1–4, bands 5–8
 disabled): music is the *only* profile with `mb-compressor-enable=1`.
@@ -177,8 +177,13 @@ the 8 LSP bands; groups 0:3, 3:5, 5:8, 8:10, 10:13, 13:15, 15:18, 18:20.
 4. **+ MBC/REG dynamics** → audible, no clear winner → stashed neutral
 5. **+ AOP (12A4)** → "much better now" (listen #3)
 6. **16D4 swap + listen #4** → **12A4 wins**, standing config
-7. **Round 1 (2026-12-10)** — 2nd-order HPF + 0 dBFS ceiling applied for the
-   louder/bass gap; listen #5 pending
+7. **Round 1 (2026-12-10)** — 2nd-order HPF + 0 dBFS ceiling: "better, Windows
+   still louder and fuller" (listen #5)
+8. **Round 2 (2026-12-10)** — units corrected (AOP 16D4 full strength + 6 dB
+   volmax): "better, still lacking" → + MBC (corrected) + 3 dB makeup + amps
+   84/80 → + psychoacoustic bass: "bass better, ~3/4 of Windows" → + amps 87/83
+   + 5 dB makeup: "louder, low-end distortion" → + bass-band limiter: **"not
+   perfect, but good enough"** (listen #8)
 
 ## The louder/bass gap — Round 1 (2026-12-10)
 
@@ -226,6 +231,105 @@ all active F32P). Listen #5 verdict decides Round 2:
 - boomy/distorted → restore `.pre-hpf`;
 - still not loud enough → RX1 77→81 or port the music-profile volume-leveler DRC.
 
+## Round 2 — the units error, dynamics, amp headroom (2026-12-10)
+
+### The XML stores levels in 1/16 dB
+
+Every level-type field of the DAX3 XML is in **1/16 dB** (Dolby DAP's
+convention), not 0.01 dB as Round 1 assumed. The XML proves it internally:
+
+| Field | Raw | 1/16 dB | 0.01 dB |
+|---|---|---|---|
+| `noise-gate-threshold` | −1440 | **−90 dB** | −14.4 dB |
+| `volume-leveler-in/out-target` | −320 | **−20 dB** (DAP default) | −3.2 dB |
+| `threshold_low` − `threshold_high` (every band) | −192 | **−12 dB** window | −1.9 dB |
+| `array_20_n192` preset | −192 | −12 dB | — |
+| `mb-compressor-target-power-level` | −80 | −5 dB | −0.8 dB |
+
+Consequences for the Round-1 port:
+
+- **AOP ran at 16 % strength.** 16D4 music at 1/16 dB is −1.1, **+5.0, +4.3**,
+  −2.6, −3.1, −1.3, −4.6, −7.0, −7.1, −1.9, −4.5, −5.8, −6.0, −3.9, −3.6, −3.6,
+  −0.4, +0.7, +0.5, −0.1 dB — a real bass lift at 141/234 Hz with 4–7 dB mid
+  cuts. Round 1's "12A4 beats 16D4" verdict compared both at 16 %, where 16D4's
+  bass lift was inaudible and only its cuts were left.
+- **`volmax-boost 96` = +6 dB** (cp block; voice 64 = +4, off 0) was never ported.
+- Regulator thresholds are −2 dB (bands 0–2) down to −24 dB (bands 15–19), not
+  −0.02..−3.9 dB; MBC `al` is −19.6..−21.6 dB, not −3.1..−3.5 dB.
+
+Modelled response change (Dolby PEQ + AOP + HPF, 16D4 1/16 dB + 6 dB vs Round 1):
++5.9 dB @ 60 Hz, +8.6 @ 100, +11.2 @ 141, +10.7 @ 200, +5.8 @ 300, ≈0 at
+0.8–2.5 kHz, −1.4 @ 4 kHz, +5 @ 10–15 kHz.
+
+### Two LSP default traps (they also explain Round 1's "neutral" dynamics)
+
+1. **`mb_compressor_stereo` `envb` defaults to 1 = "Pink BT"** — a sidechain
+   tilt that makes high bands detect 10+ dB hot. With it, the MBC clamped the
+   tweeter band 9–20 dB *at every level*. Set `envb = 0`.
+2. **`mb_limiter_stereo` `gb` / `gb_N` ("gain boost") default to 1** — the
+   limiter normalises its output up by 1/threshold, so a "limiter" with low
+   thresholds *raises* the band. Set `gb = 0` and all `gb_N = 0`.
+3. Even with both fixed, `mb_limiter_stereo` band thresholds had **no effect**
+   in filter-chain (th_1 from 0 down to −40 dB changed peaks < 2 dB). The bass
+   limiter is therefore built from proven parts (below), not mb_limiter.
+
+### Stages added in Round 2
+
+- **AOP** — 16D4 table, `g_N = 10^(v/16/20)`, `g_out = 1.99526` (+6 dB volmax).
+- **MBC** (`mbc`, one `mb_compressor_stereo`) — Dolby's 4 groups, `al = 10^(v/16/20)`
+  (−19.6/−21.1/−21.3/−21.6 dB), `cr = v/10000`, attack `v/10` ms, release `v` ms
+  (time units inferred — Round 1's 0.01 ms/0.1 ms gave 1.5–10 ms, which
+  modulates inside a bass cycle), RMS detect, L/R linked (Max), `envb = 0`.
+  Measured: inert at −24/−18 dBFS pink, ~1.3 dB on the woofer band at −10.
+- **Psychoacoustic bass** (`vb*`) — LR4 lowpass 150 Hz → `mult` (x·x) → `sqrt`
+  = |x| (full-wave rectifier: 2f −7.4 dB, 4f, 6f…; level tracks the bass
+  linearly) → `dcblock` → LR4 highpass 150 + lowpass 450 → `mixer` Gain 2 = 2.0.
+  PipeWire 1.4.2 builtins have no `abs`; `dcblock` ports are `In 1`/`Out 1`.
+  Measured: +4.4 dB woofer level on a 50–110 Hz bass line, +0.8 dB on pink.
+  `vbass-strong` stash = gain 4.0 (+9 dB).
+- **Bass-band limiter** (`bs*`, `blim`) — LR4 split 280 Hz; bass half →
+  `limiter_stereo` (th −14 dB, lk 5 ms, at 5, rt 80 ms, ovs 0); upper half →
+  `delay` 5 ms; `mixer` sum. **Before** the 2 kHz crossover so its lookahead
+  delays woofer and tweeter equally. Verified: summation within 0.4 dB at
+  200/280/400/1000 Hz, clean single-peak impulse response, tone tests hold
+  woofer peaks at −2.3 (150 Hz) / −6.1 (100 Hz) / −11.2 (70 Hz) dBFS for
+  −3 dBFS input. `basslim-light` stash = −11 dB.
+- **Limiters** `g_in` 1.0 → 1.7783 (+5 dB). On typical music the woofer
+  limiter is already working; more software gain only compresses (A5 bought
+  +2 dB at −18 dBFS pink, +0.8 dB at −10).
+
+The Dolby **regulator** was not adopted: with corrected thresholds (group
+power-sum + crest offset) it pulls the tweeters down 4–8 dB at normal levels —
+correct for Dolby's protection model, but dull here, and the per-driver
+limiters already protect.
+
+### Amp headroom: the kernel cap
+
+`snd-soc-x1e80100` calls `snd_soc_limit_volume()` on all four
+`WSA[2] WSA_RX[01] Digital Volume` controls → `platform_max` 81 (−3 dB; the
+register range is 0..124 = −84..+40 dB). Nothing in userspace can pass it.
+`RX_MIX Digital Volume` (uncapped) is not in the path (`RX0 MIX INP = ZERO`).
+
+With the woofer limiter already at 0 dBFS on real music, the cap is *the*
+loudness ceiling. `kmod/wsa-unlimit` raises `platform_max` (restores on
+unload). Steps by ear: 84/80 → better; 87/83 → louder, low-end distortion →
+fixed by the bass-band limiter. 90 (+6 dB) was not tried.
+
+**Risk**: Windows drives these amps with SP/SP_VI (V/I-sense thermal and
+excursion model). Linux has none; the limiters stop clipping, not voice-coil
+heating on sustained loud bass. The WSA8845 keeps its internal thermal/OCP/PBR
+protection.
+
+### Measurement method
+
+Silent: a 4-ch `module-null-sink` (`meas_null`), a second filter-chain host
+per variant with renamed nodes targeting it (`tools/mkhost.sh`), pink noise at
+−24/−18/−10 dBFS RMS + a bass-line signal (`tools/mk.py`), `pw-record` of the
+null-sink monitor, RMS/peak per channel (`tools/an.py`), tones/impulses
+(`tools/meas2.sh`, `an2.py`, `gz.py`). **Gotcha:** WirePlumber restores a saved
+volume onto `meas_in` (seen at 0.27 = −11 dB), shifting absolute levels between
+runs — force 100 % after the node appears and compare only within one run.
+
 ## Open items
 
 1. **`filter_coefficients` blob** — 16 B header + N×72 B records (two 36 B
@@ -238,6 +342,7 @@ all active F32P). Listen #5 verdict decides Round 2:
    need re-splicing after the aop node (add_aop.py aborts if `aop` exists).
 3. **band_group field 6** (47/16/13/5) — unported, maybe hold time.
 4. **SP/SP_VI** — see `sp-vi-speaker-protection.md`.
-5. **Round 2 loudness/bass candidates** — RX1 tweeter 77→81 (+4 dB, detunes the
-   validated balance), music-profile `volume-leveler` DRC port (Windows music
-   profile has it enabled, amount 5), REG reactivation as dynamic bass protection.
+5. ~~Round 2 loudness/bass candidates~~ — done (Round 2). Note
+   `volume-leveler-enable` is 0 in the 16D4 music profile, so there is no leveler to port.
+6. **Safe headroom** — SP/SP_VI would replace the static cap; until then the
+   amp step is a deliberate risk trade.

@@ -8,15 +8,20 @@ How the tuning chain runs on this machine, and everything learned operating it.
 ~/.config/pipewire/
 ├── omarchy-speaker-tuning.conf              # host client config (own pipewire client)
 └── omarchy-speaker-tuning.conf.d/
-    ├── 90-tuning.conf                       # THE GRAPH (active; 12A4 AOP table)
-    ├── 90-tuning.conf.aop16d4               # 16D4 AOP variant stash
-    ├── 90-tuning.conf.aop12a4               # 12A4 AOP variant (= active copy)
-    ├── 90-tuning.conf.with-vlldp            # dynamics stash (mbc_l/r + reg_l/r)
-    ├── 90-tuning.conf.pre-hpf               # pre-Round-1 baseline (4th-order HPF, −1 dBFS)
-    ├── 90-tuning.conf.pre-aop               # pre-AOP base (no aop node)
-    ├── 90-tuning.conf.pre-vlldp             # pre-dynamics base
-    ├── 90-tuning.conf.pre-dolby             # pre-Dolby base
-    └── 90-tuning.conf.orig                  # original
+    ├── 90-tuning.conf                       # THE GRAPH (active; Round 2 full chain)
+    ├── 90-tuning.conf.basslim-light         # bass limiter -11 dB instead of -14
+    ├── 90-tuning.conf.vbass-hot             # Round 2 minus bass limiter (distorts at amps 87)
+    ├── 90-tuning.conf.vbass-strong          # psychoacoustic bass gain 4.0, makeup +3 dB
+    ├── 90-tuning.conf.vbass                 # psychoacoustic bass, makeup +3 dB
+    ├── 90-tuning.conf.dolby16d4-mbc         # 16D4 + volmax + MBC, makeup +3 dB
+    ├── 90-tuning.conf.dolby16d4-mbc-hot     # same, makeup +5 dB
+    ├── 90-tuning.conf.dolby16d4             # units-corrected AOP + volmax only
+    ├── 90-tuning.conf.dolby12a4             # 12A4 AOP at full strength + volmax
+    ├── 90-tuning.conf.pre-units             # Round 1 chain (0.01 dB reading)
+    ├── 90-tuning.conf.aop16d4 / .aop12a4    # Round-1 AOP stashes (16 % strength)
+    ├── 90-tuning.conf.with-vlldp            # Round-1 dynamics stash (wrong units + LSP traps)
+    ├── 90-tuning.conf.pre-hpf               # pre-Round-1 baseline (4th-order HPF, -1 dBFS)
+    ├── 90-tuning.conf.pre-aop / .pre-vlldp / .pre-dolby / .orig
 
 ~/.config/wireplumber/wireplumber.conf.d/
 └── 50-zenbook-speakers.conf                 # ALSA sink rules:
@@ -29,6 +34,10 @@ How the tuning chain runs on this machine, and everything learned operating it.
                                              #   After/Requires pipewire, Wants wireplumber,
                                              #   PartOf pipewire.service, Restart=on-failure,
                                              #   ExecStartPost: default-sink retry loop
+                                             #   ExecStartPost: -zenbook-amp-levels
+~/.local/bin/zenbook-amp-levels              # amps 87/83 if wsa_unlimit raised the cap
+/etc/udev/rules.d/99-wsa-unlimit.rules       # modprobe wsa_unlimit on card0 add
+/etc/modprobe.d/wsa-unlimit.conf             # options wsa_unlimit limit=87
 ```
 
 The host config exists so the tuning graph runs in its **own PipeWire client**
@@ -114,6 +123,18 @@ prove what apps hit. Use plain auto-target for the real test.
 
 ## Gotchas (all learned the hard way)
 
+- **LSP defaults that break a fixed tuning**: `mb_compressor_*` `envb` = 1
+  (Pink BT sidechain tilt — set 0); `mb_limiter_*` `gb`/`gb_N` = 1 (gain boost
+  — set 0); `limiter_stereo` `alr`/`boost` = 1 (already off). `mb_limiter`
+  band thresholds did not limit at all in filter-chain — use split + `limiter_stereo`.
+- **Builtin port names** (PipeWire 1.4.2): `dcblock` is `In 1`/`Out 1`, `mult`
+  and `mixer` are `In 1..8`, `sqrt`/`bq_*` are `In`/`Out`. No `abs` builtin —
+  use `sqrt(mult(x, x))`. A wrong port name fails the whole host; run
+  `PIPEWIRE_DEBUG=2 pipewire -c <host.conf>` to see `unknown input port`.
+- **Parallel branches are not latency-compensated**: a lookahead stage on one
+  branch only (e.g. woofers) misaligns the crossover. Put it before the split,
+  or delay the other branch by the same lookahead.
+
 - **Registration delay**: a `pw-dump` immediately after restart shows the OLD
   graph (no tuning nodes); ~2 s later both nodes appear `error=None`. A
   "disappearing nodes" incident was exactly this. Always `sleep 4` first.
@@ -155,7 +176,12 @@ prove what apps hit. Use plain auto-target for the real test.
   RX0/RX1 Digital Volume, 59/60 = WSA2 RX0/RX1, 30/31 + 61/62 = RX_MIX,
   9/40 = Woofer L/R PA Volume, 17/48 = Tweeter L/R PA Volume.
   `numctl='WSA WSA_RX0 Digital Volume'` matches nothing.
-- Live values (2026-12-10): RX0 (woofer) 81/81 = −3 dB max; RX1 (tweeter)
+- **Round 2 (2026-12-10): with `wsa_unlimit limit=87` loaded, RX0 = 87 (+3 dB),
+  RX1 = 83 (−1 dB)**, set by `zenbook-amp-levels` after the UCM enable sequence.
+  UCM itself still writes 81/77, so a missing module degrades to the stock
+  levels instead of failing the sequence. Install: `kmod/wsa-unlimit/install.sh`
+  (re-run after every kernel rebuild); undo: `uninstall.sh`.
+- Round-1 values: RX0 (woofer) 81/81 = −3 dB max; RX1 (tweeter)
   77/81 = −7 dB; RX_MIX 84/124 = 0 dB; PA 6/6 = 0 dB max. All at/near
   ceiling — the ALSA path is not the loudness gap. hw: S16_LE 4ch 48 kHz,
   period 480.

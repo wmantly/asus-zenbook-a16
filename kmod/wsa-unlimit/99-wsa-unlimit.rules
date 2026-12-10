@@ -1,0 +1,3 @@
+# Load wsa_unlimit once the Zenbook A16 sound card (card0) is registered: the
+# module needs the card's mixer controls to exist at load time.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="card0", ATTR{id}=="GLYMURASUSZenbo", RUN+="/sbin/modprobe wsa_unlimit"

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Raise the WSA speaker amp digital volumes above the stock -3 dB kernel cap,
+# but only if wsa_unlimit has raised the cap (otherwise leave the UCM 81/77).
+# Woofers WSA_RX0 = 87 (+3 dB), tweeters WSA_RX1 = 83 (-1 dB): the 4 dB
+# tweeter trim of the UCM profile is preserved. Run from the tuning unit's
+# ExecStartPost, i.e. after WirePlumber has applied the UCM enable sequence.
+W=${ZENBOOK_WOOFER:-87}
+T=${ZENBOOK_TWEETER:-83}
+i=0
+while [ $i -lt 20 ]; do
+    max=$(amixer -c 0 cget "name=WSA WSA_RX0 Digital Volume" 2>/dev/null | sed -n 's/.*max=\([0-9]*\).*/\1/p')
+    [ -n "$max" ] && [ "$max" -ge "$W" ] && break
+    i=$((i+1)); sleep 0.5
+done
+[ -n "$max" ] && [ "$max" -ge "$W" ] || { echo "wsa_unlimit cap not raised (max=$max); leaving amp levels"; exit 0; }
+sleep 1   # let the UCM enable sequence finish first
+for c in WSA WSA2; do
+    amixer -c 0 -q cset "name=$c WSA_RX0 Digital Volume" "$W"
+    amixer -c 0 -q cset "name=$c WSA_RX1 Digital Volume" "$T"
+done
+exit 0

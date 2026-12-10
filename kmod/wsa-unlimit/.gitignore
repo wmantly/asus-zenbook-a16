@@ -1,0 +1,6 @@
+wsa_unlimit.ko
+*.o
+*.mod*
+.*.cmd
+Module.symvers
+modules.order

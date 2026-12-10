@@ -71,7 +71,8 @@ app → omarchy_speaker_tuning (virtual sink, 2ch, priority 2500)
       │
       ├─ dpe0..3_l/r   Dolby speaker PEQ (bq_peaking)
       ├─ aop           Dolby audio-optimizer trim (para_equalizer_x32_stereo, 20 bands)
-      ├─ hp0_l/r       135 Hz bq_highpass Q0.7071 (excursion, ~130 Hz knee)
+      ├─ hp0_l/r       135 Hz bq_highpass Q0.7071 (excursion, ~130 Hz knee;
+      │                2nd-order since Round 1 — hp1 stage removed)
       │
       ├─ woofers: xlo0/1 bq_lowpass 2000 → weq0..4 → lim_woofer
       └─ tweeters: xhi0/1 bq_highpass 2000 → teq0..4 → lim_tweeter
@@ -176,6 +177,54 @@ the 8 LSP bands; groups 0:3, 3:5, 5:8, 8:10, 10:13, 13:15, 15:18, 18:20.
 4. **+ MBC/REG dynamics** → audible, no clear winner → stashed neutral
 5. **+ AOP (12A4)** → "much better now" (listen #3)
 6. **16D4 swap + listen #4** → **12A4 wins**, standing config
+7. **Round 1 (2026-12-10)** — 2nd-order HPF + 0 dBFS ceiling applied for the
+   louder/bass gap; listen #5 pending
+
+## The louder/bass gap — Round 1 (2026-12-10)
+
+After listen #4 (12A4 won): *"Windows is louder and has better bass."* Two
+probes narrowed the field.
+
+**ALSA volume path ruled out.** Card 0 (`GLYMURASUSZenbo`; `amixer` needs
+`-c 0` — the PipeWire alias `platform-sound` is invalid there). Live values
+match the hand-written UCM2 profile
+(`/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf`) exactly:
+
+| Control | Value | Meaning |
+|---|---|---|
+| WSA/WSA2 RX0 (woofer) | 81/81 | −3 dB = max |
+| WSA/WSA2 RX1 (tweeter) | 77/81 | −7 dB (deliberate 4 dB sensitivity match) |
+| RX_MIX | 84/124 | 0 dB |
+| PA ×4 | 6/6 | 0 dB = max |
+
+Everything is at or near ceiling. The Windows soundgraph dump has no gain text
+(module dump only), so Windows' RX setpoints are unknown; RX1 77→81 (+4 dB
+tweeter) remains a Round-2 candidate but would detune the ear-validated
+weq/teq balance (validated live at 81/77).
+
+**Ceiling arithmetic.** The PCM is S16_LE 4ch 48 kHz, so the ALSA sink clips at
+0 dBFS, and the lsp `limiter_stereo` `th` param's own max is 1.0 (pw-dump param
+metadata). Windows SAL clamps at +1.0/+0.7 dBFS — we can't pass >0 dBFS, so
+**0 dBFS is the hard ceiling** and +1 dB on peaks is the realistic gain.
+
+**Bass.** The gap was our own 4th-order LR HPF (hp0+hp1 @ 135 Hz Q0.7071):
+−11 dB @ 100 Hz, −18 dB @ 80 Hz vs Windows' full-range woofers, which get away
+with it because Windows protects bass three ways we lack: SAL clamps, REG band 0
+(47–234 Hz, th 0.963829 = −0.32 dBFS), and SP_VI hardware protection. Going
+2nd-order recovers +5.3 dB @ 100 Hz, +8.6 @ 80, +14 @ 60.
+
+**Round 1** (backup `90-tuning.conf.pre-hpf`):
+1. Removed `hp1_l/r` → 2nd-order @ 135 Hz; `hp0:Out` now feeds `xlo0` + `xhi0`
+   directly per side.
+2. `lim_woofer`/`lim_tweeter` `th` 0.891 → 1.0 (−1 → 0 dBFS).
+
+Verified: 0 `hp1` refs in pw-dump, both `th` params = 1.0, nodes running
+`error=None`, tone test end-to-end (pw-cat → sink ×2, output → ALSA sink ×4,
+all active F32P). Listen #5 verdict decides Round 2:
+- bass still short → remove `hp0` too (full range) and/or reactivate the stashed
+  REG for dynamic bass protection;
+- boomy/distorted → restore `.pre-hpf`;
+- still not loud enough → RX1 77→81 or port the music-profile volume-leveler DRC.
 
 ## Open items
 
@@ -189,3 +238,6 @@ the 8 LSP bands; groups 0:3, 3:5, 5:8, 8:10, 10:13, 13:15, 15:18, 18:20.
    need re-splicing after the aop node (add_aop.py aborts if `aop` exists).
 3. **band_group field 6** (47/16/13/5) — unported, maybe hold time.
 4. **SP/SP_VI** — see `sp-vi-speaker-protection.md`.
+5. **Round 2 loudness/bass candidates** — RX1 tweeter 77→81 (+4 dB, detunes the
+   validated balance), music-profile `volume-leveler` DRC port (Windows music
+   profile has it enabled, amount 5), REG reactivation as dynamic bass protection.

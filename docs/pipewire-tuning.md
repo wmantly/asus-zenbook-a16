@@ -12,6 +12,7 @@ How the tuning chain runs on this machine, and everything learned operating it.
     ├── 90-tuning.conf.aop16d4               # 16D4 AOP variant stash
     ├── 90-tuning.conf.aop12a4               # 12A4 AOP variant (= active copy)
     ├── 90-tuning.conf.with-vlldp            # dynamics stash (mbc_l/r + reg_l/r)
+    ├── 90-tuning.conf.pre-hpf               # pre-Round-1 baseline (4th-order HPF, −1 dBFS)
     ├── 90-tuning.conf.pre-aop               # pre-AOP base (no aop node)
     ├── 90-tuning.conf.pre-vlldp             # pre-dynamics base
     ├── 90-tuning.conf.pre-dolby             # pre-Dolby base
@@ -125,8 +126,17 @@ prove what apps hit. Use plain auto-target for the real test.
   binary). Doesn't matter: `libpipewire-module-adapter` already configures
   ports as `mode=dsp` at creation. A "RAW lock" hypothesis was closed as moot.
 - **pw-dump quirks**: link props are hyphenated (`link.input.node`) but
-  PortConfig keys are not (`mode`, `direction`…); `info.params` is a dict;
-  `metadata` shape varies (dict or list); guard `isinstance`.
+  PortConfig keys are not (`mode`, `direction`…); link **node refs** are
+  `output-node-id`/`input-node-id` (not `output_node`/`input_node`);
+  `info.params` is a dict; `metadata` shape varies (dict or list); guard
+  `isinstance`. Filter-chain graph nodes expose params as `node:port`
+  (e.g. `lim_woofer:th`) on the sink node — internal graph nodes are not
+  top-level nodes.
+- **amixer card**: `pactl list cards short` shows the PipeWire alias
+  (`platform-sound`); amixer rejects it — use `-c 0`.
+- **Limiter ceiling**: the hw PCM is S16_LE → the ALSA sink clips at 0 dBFS,
+  and lsp `limiter_stereo` `th` max = 1.0. Windows SAL +1.0/+0.7 dBFS is
+  unreachable above that; 0 dBFS is the hard ceiling.
 - **pw-cat** has no `-l` flag — use `--latency`.
 - **`filter-chain` host collision**: none, as long as
   `~/.config/pipewire/filter-chain.conf.d/` doesn't exist (the stock host's
@@ -139,9 +149,18 @@ prove what apps hit. Use plain auto-target for the real test.
 ## ALSA side
 
 - PA sink ids: HDMI2/HDMI1/HDMI0/**Speaker (4ch 48 kHz)**; the virtual sink
-  appears as a PA sink too (id 2916 at time of writing, float32le 2ch).
-- WSA controls: `amixer cget numid=N` (names have quirks — use numids):
-  28/29 = WSA RX0/RX1, 59/60 = WSA2, 30/31 = MIX, 9/17 = Woofer/Tweeter PA
-  Volume. `numctl='WSA WSA_RX0 Digital Volume'` matches nothing.
-- UCM2: hand-written zenbook-a16 profile at `/usr/share/alsa/ucm2/conf.d/`
-  (81/77), validated by ear.
+  appears as a PA sink too (float32le 2ch).
+- WSA controls: `amixer -c 0 cget numid=N` (names have quirks — use numids;
+  the `pactl` alias `platform-sound` is **invalid** for amixer): 28/29 = WSA
+  RX0/RX1 Digital Volume, 59/60 = WSA2 RX0/RX1, 30/31 + 61/62 = RX_MIX,
+  9/40 = Woofer L/R PA Volume, 17/48 = Tweeter L/R PA Volume.
+  `numctl='WSA WSA_RX0 Digital Volume'` matches nothing.
+- Live values (2026-12-10): RX0 (woofer) 81/81 = −3 dB max; RX1 (tweeter)
+  77/81 = −7 dB; RX_MIX 84/124 = 0 dB; PA 6/6 = 0 dB max. All at/near
+  ceiling — the ALSA path is not the loudness gap. hw: S16_LE 4ch 48 kHz,
+  period 480.
+- UCM2: hand-written profile
+  `/usr/share/alsa/ucm2/Qualcomm/zenbook-a16/HiFi.conf` (+
+  `conf.d/glymur/ASUSTeKCOMPUTERINC.-ZenbookA16UX3607OA-1.0-UX3607OA.conf`
+  symlink) sets RX0=81/RX1=77 ×2 codecs, PA=6 ×4, COMP on, VISENSE off —
+  matches live state exactly; the weq/teq tuning was ear-validated at 81/77.

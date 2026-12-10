@@ -1,0 +1,312 @@
+# ASUS Zenbook A16 UX3607OA (Snapdragon X2 Elite) speaker tuning.
+#
+# Per-driver acoustic tuning measured on this machine with a Shure MV7+
+# (manual mode, all onboard DSP off, approximate +2.8 dB @ 4.2 kHz capsule
+# presence curve compensated). The four WSA8845 amplifiers are exposed as four
+# channels -- woofers on FL/FR, tweeters on RL/RR.
+#
+# A shared 135 Hz 4th-order Linkwitz-Riley high-pass protects the woofers right
+# above their ~130 Hz excursion knee, followed by a phase-aligned 2000 Hz
+# 4th-order Linkwitz-Riley (LR4) crossover that hands off before the woofers'
+# 2.5-2.7 kHz breakup null where the tweeters are already clean (<2% THD at
+# 1.5 kHz). Each driver pair gets targeted resonance correction (all positive
+# boosts Q <= 2.2) and makeup gain into its own stereo lookahead limiter
+# holding peaks at -1 dBFS.
+#
+# Ahead of the crossover runs the Dolby DAX3 speaker PEQ, ported from the
+# Windows AUCD tuning (QCASD_DEV_0FCD ... _AUCD_SUBSYS_16D41043.xml, music
+# profile, vlldp speaker-peq-filters): 1450 Hz +4.0, 7900 Hz -5.0, 495 Hz
+# -9.3, 380 Hz -4.0 per side. The 2600 Hz filter is disabled in Dolby itself.
+#
+# Behind the PEQ and ahead of the crossover sit the two remaining Dolby vlldp
+# dynamics stages from the same music profile. The multiband compressor's four
+# band groups (47-234, 328-1031, 1313-5813, 7125-19688 Hz) map onto LSP bands
+# 1-4 at 2.76:1-3.08:1 with peak detection, and its split sidechain source is
+# set to Max so both channels' detectors see the same level and L/R compress
+# together (Dolby carries channel-deviation 0). The speaker regulator's 20
+# bands fold into LSP's eight multiband limiters at the geometric means
+# between groups, each group taking the most aggressive threshold_high of its
+# members; Dolby's upward half of the high/low regulator window has no
+# mb_limiter equivalent, so per-band ALR is switched off. The plugin's own
+# main limiter keeps its defaults and acts as a 0 dBFS brickwall after the
+# band sum.
+# The 495/380/1450 bands deliberately overlap the measured per-driver EQ
+# below; the combination is what was A/B-verified by ear. A/B = swap this
+# file with 90-tuning.conf.pre-dolby (no-Dolby variant) and restart
+# omarchy-speaker-tuning.service.
+
+context.modules = [
+  { name = libpipewire-module-filter-chain
+    args = {
+      node.description = "Laptop Speakers"
+      media.name       = "Laptop Speakers"
+
+      filter.graph = {
+        nodes = [
+          { type = builtin name = hp0_l       label = bq_highpass  control = { "Freq" = 135.0 "Q" = 0.7071 } }
+          { type = builtin name = hp1_l       label = bq_highpass  control = { "Freq" = 135.0 "Q" = 0.7071 } }
+          { type = builtin name = xlo0_l      label = bq_lowpass   control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = xlo1_l      label = bq_lowpass   control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = weq0_l      label = bq_peaking   control = { "Freq" = 195.0 "Q" = 0.8000 "Gain" = 4.50 } }
+          { type = builtin name = weq1_l      label = bq_peaking   control = { "Freq" = 545.0 "Q" = 2.0000 "Gain" = -4.50 } }
+          { type = builtin name = weq2_l      label = bq_peaking   control = { "Freq" = 915.0 "Q" = 2.2000 "Gain" = 5.00 } }
+          { type = builtin name = weq3_l      label = bq_peaking   control = { "Freq" = 1220.0 "Q" = 3.0000 "Gain" = -6.00 } }
+          { type = builtin name = weq4_l      label = bq_peaking   control = { "Freq" = 1570.0 "Q" = 2.2000 "Gain" = 3.00 } }
+          { type = builtin name = xhi0_l      label = bq_highpass  control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = xhi1_l      label = bq_highpass  control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = teq0_l      label = bq_peaking   control = { "Freq" = 2750.0 "Q" = 2.0000 "Gain" = 2.50 } }
+          { type = builtin name = teq1_l      label = bq_peaking   control = { "Freq" = 3950.0 "Q" = 2.2000 "Gain" = -6.00 } }
+          { type = builtin name = teq2_l      label = bq_peaking   control = { "Freq" = 5300.0 "Q" = 2.0000 "Gain" = 3.50 } }
+          { type = builtin name = teq3_l      label = bq_peaking   control = { "Freq" = 7150.0 "Q" = 3.5000 "Gain" = -7.50 } }
+          { type = builtin name = teq4_l      label = bq_highshelf control = { "Freq" = 9200.0 "Q" = 0.7071 "Gain" = 2.50 } }
+
+          { type = builtin name = hp0_r       label = bq_highpass  control = { "Freq" = 135.0 "Q" = 0.7071 } }
+          { type = builtin name = hp1_r       label = bq_highpass  control = { "Freq" = 135.0 "Q" = 0.7071 } }
+          { type = builtin name = xlo0_r      label = bq_lowpass   control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = xlo1_r      label = bq_lowpass   control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = weq0_r      label = bq_peaking   control = { "Freq" = 195.0 "Q" = 0.8000 "Gain" = 4.50 } }
+          { type = builtin name = weq1_r      label = bq_peaking   control = { "Freq" = 545.0 "Q" = 2.0000 "Gain" = -4.50 } }
+          { type = builtin name = weq2_r      label = bq_peaking   control = { "Freq" = 915.0 "Q" = 2.2000 "Gain" = 5.00 } }
+          { type = builtin name = weq3_r      label = bq_peaking   control = { "Freq" = 1220.0 "Q" = 3.0000 "Gain" = -6.00 } }
+          { type = builtin name = weq4_r      label = bq_peaking   control = { "Freq" = 1570.0 "Q" = 2.2000 "Gain" = 3.00 } }
+          { type = builtin name = xhi0_r      label = bq_highpass  control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = xhi1_r      label = bq_highpass  control = { "Freq" = 2000.0 "Q" = 0.7071 } }
+          { type = builtin name = teq0_r      label = bq_peaking   control = { "Freq" = 2750.0 "Q" = 2.0000 "Gain" = 2.50 } }
+          { type = builtin name = teq1_r      label = bq_peaking   control = { "Freq" = 3950.0 "Q" = 2.2000 "Gain" = -6.00 } }
+          { type = builtin name = teq2_r      label = bq_peaking   control = { "Freq" = 5300.0 "Q" = 2.0000 "Gain" = 3.50 } }
+          { type = builtin name = teq3_r      label = bq_peaking   control = { "Freq" = 7150.0 "Q" = 3.5000 "Gain" = -7.50 } }
+          { type = builtin name = teq4_r      label = bq_highshelf control = { "Freq" = 9200.0 "Q" = 0.7071 "Gain" = 2.50 } }
+
+          # Dolby DAX3 speaker PEQ (music profile), ahead of the crossover.
+          { type = builtin name = dpe0_l      label = bq_peaking   control = { "Freq" = 1450.0 "Q" = 4.0000 "Gain" = 4.00 } }
+          { type = builtin name = dpe1_l      label = bq_peaking   control = { "Freq" = 7900.0 "Q" = 6.0000 "Gain" = -5.00 } }
+          { type = builtin name = dpe2_l      label = bq_peaking   control = { "Freq" = 495.0  "Q" = 5.0000 "Gain" = -9.30 } }
+          { type = builtin name = dpe3_l      label = bq_peaking   control = { "Freq" = 380.0  "Q" = 5.0000 "Gain" = -4.00 } }
+          { type = builtin name = dpe0_r      label = bq_peaking   control = { "Freq" = 1450.0 "Q" = 4.0000 "Gain" = 4.00 } }
+          { type = builtin name = dpe1_r      label = bq_peaking   control = { "Freq" = 7900.0 "Q" = 6.0000 "Gain" = -5.00 } }
+          { type = builtin name = dpe2_r      label = bq_peaking   control = { "Freq" = 495.0  "Q" = 5.0000 "Gain" = -9.30 } }
+          { type = builtin name = dpe3_r      label = bq_peaking   control = { "Freq" = 380.0  "Q" = 5.0000 "Gain" = -4.00 } }
+
+          # Dolby DAX3 multiband compressor (music profile, mb-compressor-tuning,
+          # group_count 4). cbe_N enables split N, so only the first three are
+          # on and LSP bands 5-8 stay out of the processing plan; band N spans
+          # [sf_N, sf_N+1] with band 1 starting at DC.
+          { type   = lv2
+            name   = mbc_l
+            plugin = "http://lsp-plug.in/plugins/lv2/mb_compressor_stereo"
+            control = {
+              "cbe_1" = 1  "cbe_2" = 1  "cbe_3" = 1
+              "cbe_4" = 0  "cbe_5" = 0  "cbe_6" = 0  "cbe_7" = 0
+
+              "sf_1" = 277.04
+              "sf_2" = 1163.49
+              "sf_3" = 6435.65
+
+              # al = attack threshold (linear), cr = ratio, at/rt = attack and
+              # release in ms. All four groups are inside their port ranges.
+              "al_0" = 0.697429  "al_1" = 0.678422  "al_2" = 0.676083  "al_3" = 0.671429
+              "cr_0" = 2.7590    "cr_1" = 3.0835    "cr_2" = 2.7590    "cr_3" = 2.7584
+              "at_0" = 4.86      "at_1" = 4.86      "at_2" = 1.76      "at_3" = 1.55
+              "rt_0" = 10.0      "rt_1" = 19.9      "rt_2" = 25.0      "rt_3" = 25.0
+
+              # scm 0 = Peak detector, matching Dolby's sub-4 dB thresholds and
+              # 1.5-4.9 ms attacks. sscs 5 = Max couples the two channels'
+              # detectors. cm stays 0 (Downward), which is what makes Dolby's
+              # boost threshold/amount fields inert here.
+              "scm_0" = 0  "scm_1" = 0  "scm_2" = 0  "scm_3" = 0
+              "sscs_0" = 5 "sscs_1" = 5 "sscs_2" = 5 "sscs_3" = 5
+            }
+          }
+          { type   = lv2
+            name   = mbc_r
+            plugin = "http://lsp-plug.in/plugins/lv2/mb_compressor_stereo"
+            control = {
+              "cbe_1" = 1  "cbe_2" = 1  "cbe_3" = 1
+              "cbe_4" = 0  "cbe_5" = 0  "cbe_6" = 0  "cbe_7" = 0
+
+              "sf_1" = 277.04
+              "sf_2" = 1163.49
+              "sf_3" = 6435.65
+
+              "al_0" = 0.697429  "al_1" = 0.678422  "al_2" = 0.676083  "al_3" = 0.671429
+              "cr_0" = 2.7590    "cr_1" = 3.0835    "cr_2" = 2.7590    "cr_3" = 2.7584
+              "at_0" = 4.86      "at_1" = 4.86      "at_2" = 1.76      "at_3" = 1.55
+              "rt_0" = 10.0      "rt_1" = 19.9      "rt_2" = 25.0      "rt_3" = 25.0
+
+              "scm_0" = 0  "scm_1" = 0  "scm_2" = 0  "scm_3" = 0
+              "sscs_0" = 5 "sscs_1" = 5 "sscs_2" = 5 "sscs_3" = 5
+            }
+          }
+
+          # Dolby DAX3 speaker regulator (music profile, regulator-tuning), 20
+          # Dolby bands folded into LSP's eight multiband limiters as groups of
+          # 3/2/3/2/3/2/3/2. se_N enables split N (all seven on -> eight bands)
+          # and sf_N is the lower edge of band N, so band 1 is [0, sf_1] and
+          # band 8 is [sf_7, Nyquist]. Thresholds are linear amplitudes taken
+          # as the most aggressive threshold_high of each group; Dolby's upward
+          # half of the window is not portable, so alr_N goes off. Everything
+          # else (lookahead 5 ms, stereo link 100, Herm Thin, unity preamp and
+          # makeup, 5 ms attack/release) already matches the intended tuning.
+          { type   = lv2
+            name   = reg_l
+            plugin = "http://lsp-plug.in/plugins/lv2/mb_limiter_stereo"
+            control = {
+              "se_1" = 1  "se_2" = 1  "se_3" = 1  "se_4" = 1
+              "se_5" = 1  "se_6" = 1  "se_7" = 1
+
+              "sf_1" = 277.04
+              "sf_2" = 554.67
+              "sf_3" = 1163.49
+              "sf_4" = 1948.85
+              "sf_5" = 4192.85
+              "sf_6" = 6435.65
+              "sf_7" = 12493.75
+
+              "th_1" = 0.963829
+              "th_2" = 0.758578
+              "th_3" = 0.744732
+              "th_4" = 0.722770
+              "th_5" = 0.683125
+              "th_6" = 0.662979
+              "th_7" = 0.642688
+              "th_8" = 0.639735
+
+              "alr_1" = 0  "alr_2" = 0  "alr_3" = 0  "alr_4" = 0
+              "alr_5" = 0  "alr_6" = 0  "alr_7" = 0  "alr_8" = 0
+            }
+          }
+          { type   = lv2
+            name   = reg_r
+            plugin = "http://lsp-plug.in/plugins/lv2/mb_limiter_stereo"
+            control = {
+              "se_1" = 1  "se_2" = 1  "se_3" = 1  "se_4" = 1
+              "se_5" = 1  "se_6" = 1  "se_7" = 1
+
+              "sf_1" = 277.04
+              "sf_2" = 554.67
+              "sf_3" = 1163.49
+              "sf_4" = 1948.85
+              "sf_5" = 4192.85
+              "sf_6" = 6435.65
+              "sf_7" = 12493.75
+
+              "th_1" = 0.963829
+              "th_2" = 0.758578
+              "th_3" = 0.744732
+              "th_4" = 0.722770
+              "th_5" = 0.683125
+              "th_6" = 0.662979
+              "th_7" = 0.642688
+              "th_8" = 0.639735
+
+              "alr_1" = 0  "alr_2" = 0  "alr_3" = 0  "alr_4" = 0
+              "alr_5" = 0  "alr_6" = 0  "alr_7" = 0  "alr_8" = 0
+            }
+          }
+
+          { type   = lv2
+            name   = lim_woofer
+            plugin = "http://lsp-plug.in/plugins/lv2/limiter_stereo"
+            control = {
+              # Both default to enabled and add programme-dependent gain; a
+              # fixed tuning switches them off so its tone does not drift.
+              "alr"   = 0
+              "boost" = 0
+              "g_in"  = 1.4500
+              "th"    = 0.891
+            }
+          }
+          { type   = lv2
+            name   = lim_tweeter
+            plugin = "http://lsp-plug.in/plugins/lv2/limiter_stereo"
+            control = {
+              # Both default to enabled and add programme-dependent gain; a
+              # fixed tuning switches them off so its tone does not drift.
+              "alr"   = 0
+              "boost" = 0
+              "g_in"  = 1.4500
+              "th"    = 0.891
+            }
+          }
+        ]
+
+        links = [
+          { output = "dpe0_l:Out" input = "dpe1_l:In" }
+          { output = "dpe1_l:Out" input = "dpe2_l:In" }
+          { output = "dpe2_l:Out" input = "dpe3_l:In" }
+          { output = "dpe3_l:Out" input = "mbc_l:in_l" }
+          { output = "mbc_l:out_l" input = "reg_l:in_l" }
+          { output = "reg_l:out_l" input = "hp0_l:In" }
+          { output = "dpe0_r:Out" input = "dpe1_r:In" }
+          { output = "dpe1_r:Out" input = "dpe2_r:In" }
+          { output = "dpe2_r:Out" input = "dpe3_r:In" }
+          { output = "dpe3_r:Out" input = "mbc_r:in_r" }
+          { output = "mbc_r:out_r" input = "reg_r:in_r" }
+          { output = "reg_r:out_r" input = "hp0_r:In" }
+          { output = "hp0_l:Out" input = "hp1_l:In" }
+          { output = "hp1_l:Out" input = "xlo0_l:In" }
+          { output = "xlo0_l:Out" input = "xlo1_l:In" }
+          { output = "xlo1_l:Out" input = "weq0_l:In" }
+          { output = "weq0_l:Out" input = "weq1_l:In" }
+          { output = "weq1_l:Out" input = "weq2_l:In" }
+          { output = "weq2_l:Out" input = "weq3_l:In" }
+          { output = "weq3_l:Out" input = "weq4_l:In" }
+          { output = "weq4_l:Out" input = "lim_woofer:in_l" }
+          { output = "hp1_l:Out" input = "xhi0_l:In" }
+          { output = "xhi0_l:Out" input = "xhi1_l:In" }
+          { output = "xhi1_l:Out" input = "teq0_l:In" }
+          { output = "teq0_l:Out" input = "teq1_l:In" }
+          { output = "teq1_l:Out" input = "teq2_l:In" }
+          { output = "teq2_l:Out" input = "teq3_l:In" }
+          { output = "teq3_l:Out" input = "teq4_l:In" }
+          { output = "teq4_l:Out" input = "lim_tweeter:in_l" }
+          { output = "hp0_r:Out" input = "hp1_r:In" }
+          { output = "hp1_r:Out" input = "xlo0_r:In" }
+          { output = "xlo0_r:Out" input = "xlo1_r:In" }
+          { output = "xlo1_r:Out" input = "weq0_r:In" }
+          { output = "weq0_r:Out" input = "weq1_r:In" }
+          { output = "weq1_r:Out" input = "weq2_r:In" }
+          { output = "weq2_r:Out" input = "weq3_r:In" }
+          { output = "weq3_r:Out" input = "weq4_r:In" }
+          { output = "weq4_r:Out" input = "lim_woofer:in_r" }
+          { output = "hp1_r:Out" input = "xhi0_r:In" }
+          { output = "xhi0_r:Out" input = "xhi1_r:In" }
+          { output = "xhi1_r:Out" input = "teq0_r:In" }
+          { output = "teq0_r:Out" input = "teq1_r:In" }
+          { output = "teq1_r:Out" input = "teq2_r:In" }
+          { output = "teq2_r:Out" input = "teq3_r:In" }
+          { output = "teq3_r:Out" input = "teq4_r:In" }
+          { output = "teq4_r:Out" input = "lim_tweeter:in_r" }
+        ]
+
+        inputs  = [ "dpe0_l:In" "dpe0_r:In" ]
+        outputs = [ "lim_woofer:out_l" "lim_woofer:out_r" "lim_tweeter:out_l" "lim_tweeter:out_r" ]
+      }
+
+      capture.props = {
+        node.name         = "omarchy_speaker_tuning"
+        node.description  = "Laptop Speakers"
+        media.class       = Audio/Sink
+        priority.driver   = 2500
+        priority.session  = 2500
+        device.icon-name  = "audio-speakers"
+        audio.channels    = 2
+        audio.position    = [ FL FR ]
+      }
+      # The speaker sink is 4 channels: woofers on FL/FR, tweeters on RL/RR.
+      playback.props = {
+        node.name          = "omarchy_speaker_tuning_output"
+        node.passive       = true
+        node.dont-move     = true
+        # Wait for the speaker sink rather than link to whatever default exists
+        # when the host starts first. Both are needed: without linger,
+        # WirePlumber destroys the node instead of waiting (see the XPS tuning).
+        node.dont-fallback = true
+        node.linger        = true
+        target.object      = "alsa_output.platform-sound.HiFi__Speaker__sink"
+        audio.channels     = 4
+        audio.position     = [ FL FR RL RR ]
+      }
+    }
+  }
+]

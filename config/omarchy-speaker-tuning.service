@@ -1,0 +1,19 @@
+[Unit]
+Description=Zenbook A16 speaker tuning
+After=pipewire.service wireplumber.service
+Requires=pipewire.service
+Wants=wireplumber.service
+PartOf=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pipewire -c omarchy-speaker-tuning.conf
+# Re-point the default sink at the tuning sink once its virtual sink is
+# registered (~2 s after start). A restart or a node glitch can otherwise
+# leave the default on an HDMI/ALSA sink and bypass the chain entirely.
+ExecStartPost=/bin/sh -c 'i=0; while [ $i -lt 20 ]; do pactl set-default-sink omarchy_speaker_tuning 2>/dev/null && exit 0; i=$((i+1)); sleep 0.25; done; exit 0'
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

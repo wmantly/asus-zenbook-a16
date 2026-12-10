@@ -1,0 +1,191 @@
+# Dolby DAX3 speaker-tuning port
+
+Porting the Windows Dolby DAX3 software-APO speaker tuning of the Zenbook A16
+(UX3607OA) into a PipeWire filter-chain graph.
+
+## Hardware
+
+- ASUS Zenbook A16 UX3607OA, Snapdragon X Elite, Arch Linux (Omarchy)
+- 4× **WSA8845** smart amps over SoundWire (codec id `0217:0204`,
+  modalias `sdw:m0217p0204v02c00`); ALSA exposes **4 channels**: woofers on
+  FL/FR, tweeters on RL/RR
+- Card id `GLYMURURASUSZenbo` (glymur-based custom machine name), kernel
+  `7.3.6-ZenbookA16-*`
+- No subsystem ID visible on Linux, no `.acdb` on the Linux root — subsystem
+  identification had to be done by tuning fingerprints (below)
+
+## The Windows source
+
+Driver package `SOCPackage_forWebSite_Qualcomm_Z_V1.312.4500.0_50616.exe`
+extracts to a tree containing 14 Dolby tuning XMLs under
+`Driver/Dolby/ext_qc_asus_consumer/`, one per AudioReach subsystem:
+
+```
+QCASD_DEV_0FCD_SUBSYS_{16D4,3511,3221,3231,1904,1304,1324,1EA3,1EF3,1FC3,1684,1694,1864}1043...
+AUCD_DEV_0C29_SUBSYS_{12A4,1304}1043...
+```
+
+Each has up to 10 profiles (dynamic, movie, **music**, game, voice,
+voice_onlinecourse, personalize 1–3, off) with per-profile
+`tuning-cp` (core processor) and `tuning-vlldp` (virtual loudspeaker DSP)
+sections, plus `operator_settings_asus_*.json` and `acdb_cal.acdb`.
+
+### Which subsystem is this machine? — `16D41043`
+
+Two independent fingerprints pinned it (no IDs on Linux to compare against):
+
+1. **`1450` appears in exactly one file tree-wide** — the speaker-peq-filters
+   of `QCASD_DEV_0FCD_SUBSYS_16D41043_AUCD_SUBSYS_16D41043.xml`, and its 4
+   active PEQ filters (1450/+4.0/Q4, 7900/−5.0/Q6, 495/−9.3/Q5, 380/−4.0/Q5,
+   2600 Hz disabled in Dolby) match the live chain exactly.
+2. The 16D4 **music** `band_group` values (`3,-313,27590,486,100,47` etc.)
+   match the ported MBC values.
+
+`operator_settings_asus_default.json` → `default_profile` = `internal_speaker`
+= **music**. (`35111043` is the only file where music AOP ≠ dynamic AOP; the
+16D4 music profile is the authoritative source.)
+
+### ADSP side: what's *not* there
+
+Full ACDB analysis (`acdb_cal.acdb`, 524 KB) of the speaker playback path
+(usecase key `[1,2,1,1,2,0x15]` → sink `0xb0000057`):
+
+```
+source pair (WR_SHARED_MEM_EP/VOL_CTRL/MFC/SPR/PCM_DEC) → SYNC → SPLITTER
+→ SAL → PCM_CNV → LC3_ENC → GATE → HW-EP 0x70010e8   (+ LC3 control side-path)
+```
+
+Only real content: **VOL_CTRL soft volume** (40 ms linear ramp — PipeWire
+replicates natively) + **2× SAL safety limiters** (+1.0/+0.7 dBFS clamp,
+overshoot-only, near-transparent). No EQ, no DRE, no virtualizer, no per-device
+WSA cal. ⇒ **Route B**: everything audible is host-side (the DAX3 APO), so it
+ports into PipeWire; the remaining Windows gap is the WSA884x smart-amp side
+(SP/SP_VI — see `sp-vi-speaker-protection.md`).
+
+## Chain architecture
+
+```
+app → omarchy_speaker_tuning (virtual sink, 2ch, priority 2500)
+      │
+      ├─ [stash] mbc_l/r (Dolby vlldp MBC) → reg_l/r (Dolby REG)   [inactive]
+      │
+      ├─ dpe0..3_l/r   Dolby speaker PEQ (bq_peaking)
+      ├─ aop           Dolby audio-optimizer trim (para_equalizer_x32_stereo, 20 bands)
+      ├─ hp0_l/r       135 Hz bq_highpass Q0.7071 (excursion, ~130 Hz knee)
+      │
+      ├─ woofers: xlo0/1 bq_lowpass 2000 → weq0..4 → lim_woofer
+      └─ tweeters: xhi0/1 bq_highpass 2000 → teq0..4 → lim_tweeter
+                          │
+      omarchy_speaker_tuning_output (passive, 4ch, dont-move/fallback, linger)
+      → alsa_output.platform-sound HiFi Speaker (4ch 48 kHz)
+```
+
+Crossover rationale: phase-aligned 2 kHz LR4 hands off before the woofers'
+2.5–2.7 kHz breakup null; tweeters are clean (<2 % THD) at 1.5 kHz. Measurement:
+Shure MV7+ manual mode, all onboard DSP off, ≈+2.8 dB @ 4.2 kHz capsule-presence
+compensation.
+
+## Tuning tables
+
+### Dolby speaker PEQ (live, from 16D4 music `speaker-peq-filters`)
+
+| Node | Freq | Gain | Q |
+|---|---|---|---|
+| dpe0 | 1450 | +4.0 | 4.0 |
+| dpe1 | 7900 | −5.0 | 6.0 |
+| dpe2 | 495 | −9.3 | 5.0 |
+| dpe3 | 380 | −4.0 | 5.0 |
+
+(2600 Hz −4.5/Q5 disabled in Dolby itself.) The 495/380/1450 bands deliberately
+overlap the measured per-driver EQ; the combination is what was A/B-verified.
+
+### Per-driver EQ (measured, live)
+
+Woofers (`weq0..4`): 195/+4.5/Q0.8, 545/−4.5/Q2.0, 915/+5.0/Q2.2,
+1220/−6.0/Q3.0, 1570/+3.0/Q2.2
+Tweeters (`teq0..4`): 2750/+2.5/Q2.0, 3950/−6.0/Q2.2, 5300/+3.5/Q2.0,
+7150/−7.5/Q3.5, 9200 highshelf/+2.5/Q0.7071
+Limiters (`lim_woofer/lim_tweeter`, `limiter_stereo`):
+`{alr=0 boost=0 g_in=1.45 th=0.891}` — −1 dBFS peaks, ALR off, +3.2 dB headroom.
+
+### AOP audio-optimizer (live: 12A4 table)
+
+20 bands on the regulator center grid
+`band_20_freq = 47,141,234,328,469,656,844,1031,1313,1688,2250,3000,3750,4688,5813,7125,9000,11250,13875,19688` Hz,
+each a textbook-APO peaking biquad in `para_equalizer_x32_stereo`
+(`ft_N`=1 Bell, `fm_N`=6 APO-DR, `f_N`/`q_N`/`g_N` per band).
+
+Q derivation (DAX3 uses the bilinear transform, not BLT):
+
+```
+1/Q = 2·sinh( ln(2)/2 · BW · ω₀/sin(ω₀) ),  ω₀ = 2π·f/48000
+BW  = log2(edge[k+1]/edge[k]);  edges = geometric means of adjacent centers
+      (band0 lo = c/2, band19 hi = Nyquist 24000)
+g_N = 10^(dB/20)   (LSP calc_apo_filter inverts with A = sqrt(fGain) ⇒ 10^(dB/20))
+```
+
+**Gains (0.01 dB):**
+
+| Table | 20 band gains | Range |
+|---|---|---|
+| **12A4 dynamic (LIVE — won by ear)** | 0,0,58,26,−37,−50,−27,0,11,24,29,32,−11,−26,−5,54,29,64,40,53 | −0.50..+0.64 dB |
+| 16D4 music ("true" Windows source) | −18,80,68,−41,−50,−20,−74,−112,−113,−30,−72,−92,−96,−62,−58,−58,−6,11,8,−2 | −1.13..+0.80 dB |
+
+Q is identical for both tables (same center grid): 0.7553, 1.2131, 2.3511,
+2.8612, 2.8692, 3.3876, 4.4052, 4.5028, 4.0264, 3.6718, 3.4157, 3.8045,
+4.2929, 4.2719, 4.3203, 3.9297, 3.4217, 3.1091, 1.8870, 0.4881.
+
+**A/B verdict (listen #4, 2026-12-09): 12A4 wins by ear** despite 16D4 being
+the verified subsystem source — the deeper 16D4 cuts at 844/1031 Hz
+(−1.12/−1.13 dB) likely suit ASUS's reference units better than this one.
+
+### Dolby vlldp dynamics (validated, stashed inactive)
+
+**MBC** (`mb_compressor_stereo`, 4 Dolby groups → LSP bands 1–4, bands 5–8
+disabled): music is the *only* profile with `mb-compressor-enable=1`.
+Band-group field decode: `[endBand, al(0.01 dB), cr(×10⁴), at(0.01 ms),
+rt(0.1 ms), ?(47/16/13/5 — unported, maybe hold time)]`.
+
+| Group | Bands | al (lin) | cr | at ms | rt ms |
+|---|---|---|---|---|---|
+| 0 | 0:3 (47–234 Hz) | 0.697429 | 2.7590 | 4.86 | 10.0 |
+| 1 | 3:8 (328–1031) | 0.678422 | 3.0835 | 4.86 | 19.9 |
+| 2 | 8:15 (1313–5813) | 0.676083 | 2.7590 | 1.76 | 25.0 |
+| 3 | 15:20 (7125–19688) | 0.671429 | 2.7584 | 1.55 | 25.0 |
+
+`scm`=0 Peak, `sscs`=5 Max (couples L/R detectors), `cm`=0 Downward.
+
+**REG** (`mb_limiter_stereo`): 20 Dolby bands folded **3/2/3/2/3/2/3/2** into
+the 8 LSP bands; groups 0:3, 3:5, 5:8, 8:10, 10:13, 13:15, 15:18, 18:20.
+- `th_N` = most aggressive (lowest) `threshold_high` per group, 0.01 dB scale,
+  linear `10^(dB/20)`: **0.963829, 0.758578, 0.744732, 0.722770, 0.683125,
+  0.662979, 0.642688, 0.639735** (music `threshold_high[0]` = −32 = −0.32 dB;
+  the dynamic profile's is −36)
+- `sf_N` = geometric mean of the boundary band centers: 277.04, 554.67,
+  1163.49, 1948.85, 4192.85, 6435.65, 12493.75
+- `alr_N`=0 (Dolby's upward hi/lo window half isn't portable), `se_1..7`=1
+- Everything else at defaults (lookahead 5 ms, stereo link 100, Herm Thin,
+  unity pre/makeup, 5 ms at/rt)
+- All values verified exact against the 16D4 music block (2026-12-09)
+
+## Listening verdict timeline
+
+1. **Raw ALSA** → baseline
+2. **Per-driver EQ + crossover + limiters** → measured corrections
+3. **+ Dolby PEQ** → "much better", kept (A/B winner over no-Dolby)
+4. **+ MBC/REG dynamics** → audible, no clear winner → stashed neutral
+5. **+ AOP (12A4)** → "much better now" (listen #3)
+6. **16D4 swap + listen #4** → **12A4 wins**, standing config
+
+## Open items
+
+1. **`filter_coefficients` blob** — 16 B header + N×72 B records (two 36 B
+   halves = 9 uint32 LE each; coefficients = Q15 int16s in w0,w1,w2,w4,w5,w6)
+   + 64 B tail. Music blob: 11 records, high-Q resonators at 12 kHz
+   (Q ≈ 83–357, +38..+51 dB peaks) — analysis filters, not the AOP bands; the
+   h1 half matches the movie base-filter set. PEQ containment test: zero hits
+   in all 9 blobs. Semantics open (DRE? decorrelation? speaker model?).
+2. **MBC/REG reactivation** — stashed in `90-tuning.conf.with-vlldp`; would
+   need re-splicing after the aop node (add_aop.py aborts if `aop` exists).
+3. **band_group field 6** (47/16/13/5) — unported, maybe hold time.
+4. **SP/SP_VI** — see `sp-vi-speaker-protection.md`.

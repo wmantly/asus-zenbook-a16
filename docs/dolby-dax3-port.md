@@ -111,7 +111,7 @@ Tweeters (`teq0..4`): 2750/+2.5/Q2.0, 3950/−6.0/Q2.2, 5300/+3.5/Q2.0,
 Limiters (`lim_woofer/lim_tweeter`, `limiter_stereo`):
 `{alr=0 boost=0 g_in=1.45 th=0.891}` — −1 dBFS peaks, ALR off, +3.2 dB headroom.
 
-### AOP audio-optimizer (live: 12A4 table)
+### AOP audio-optimizer (Round 1 notes; live table is 16D4 at 1/16 dB, see Round 2)
 
 20 bands on the regulator center grid
 `band_20_freq = 47,141,234,328,469,656,844,1031,1313,1688,2250,3000,3750,4688,5813,7125,9000,11250,13875,19688` Hz,
@@ -131,8 +131,8 @@ g_N = 10^(dB/20)   (LSP calc_apo_filter inverts with A = sqrt(fGain) ⇒ 10^(dB/
 
 | Table | 20 band gains | Range |
 |---|---|---|
-| **12A4 dynamic (LIVE — won by ear)** | 0,0,58,26,−37,−50,−27,0,11,24,29,32,−11,−26,−5,54,29,64,40,53 | −0.50..+0.64 dB |
-| 16D4 music ("true" Windows source) | −18,80,68,−41,−50,−20,−74,−112,−113,−30,−72,−92,−96,−62,−58,−58,−6,11,8,−2 | −1.13..+0.80 dB |
+| 12A4 dynamic (Round 1 live, won by ear at 0.01 dB units) | 0,0,58,26,−37,−50,−27,0,11,24,29,32,−11,−26,−5,54,29,64,40,53 | −0.50..+0.64 dB |
+| **16D4 music (LIVE since Round 2, at 1/16 dB)** | −18,80,68,−41,−50,−20,−74,−112,−113,−30,−72,−92,−96,−62,−58,−58,−6,11,8,−2 | −1.13..+0.80 dB |
 
 Q is identical for both tables (same center grid): 0.7553, 1.2131, 2.3511,
 2.8612, 2.8692, 3.3876, 4.4052, 4.5028, 4.0264, 3.6718, 3.4157, 3.8045,

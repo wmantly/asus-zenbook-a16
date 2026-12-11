@@ -23,7 +23,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 if [[ "${1:-}" == "--revert" ]]; then
   echo "Reverting Zenbook A16 power optimizations..."
   systemctl disable zenbook-cpu-cap.service 2>/dev/null || true
-  [[ -x "$CAP_BIN" ]] && "$CAP_BIN" ac
+  [[ -x "$CAP_BIN" ]] && "$CAP_BIN" full
   rm -f "$TMPFILES_CONF" "$UDEV_RULES" "$SYSCTL_CONF" "$NM_CONF" "$CAP_BIN" "$CAP_RULES" "$CAP_UNIT"
   systemctl daemon-reload
   udevadm control --reload-rules
@@ -70,25 +70,29 @@ cat >"$NM_CONF" <<'EOF'
 wifi.powersave = 3
 EOF
 
-# 5. Cap CPU clocks on battery, full speed on AC (charger plug/unplug + boot)
+# 5. CPU clock caps: full on AC, mild on battery, strong in Power Saver
+#    (watcher service follows the profile; udev rule follows the charger)
 install -m 0755 "$HERE/zenbook-cpu-cap" "$CAP_BIN"
 cat >"$CAP_RULES" <<'EOF'
 SUBSYSTEM=="power_supply", ACTION=="change", RUN+="/usr/local/sbin/zenbook-cpu-cap"
 EOF
 cat >"$CAP_UNIT" <<'EOF'
 [Unit]
-Description=Zenbook A16: cap CPU clocks on battery
-After=sysinit.target
+Description=Zenbook A16: CPU clock caps from power profile and charger
+After=power-profiles-daemon.service dbus.service
+Wants=power-profiles-daemon.service
 
 [Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/zenbook-cpu-cap
+ExecStart=/usr/local/sbin/zenbook-cpu-cap --watch
+Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 systemctl enable zenbook-cpu-cap.service
+systemctl restart zenbook-cpu-cap.service
 
 echo "=== Applying settings now ==="
 systemd-tmpfiles --create "$TMPFILES_CONF"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Zenbook A16: let the speaker amps sleep when silent in Power Saver
+After=pipewire-pulse.service wireplumber.service
+PartOf=pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.local/bin/zenbook-speaker-idle
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

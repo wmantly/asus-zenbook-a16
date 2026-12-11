@@ -79,7 +79,8 @@ loaded, the hook does nothing and you get the stock levels.
 | **Camera privacy key + LED** (powers the sensors off) | `config/camera/install.sh --privacy` | Works; bind the key once in KDE |
 | **Mic-mute key LED** | [`config/leds/`](config/leds/) | Works |
 | **Local LLM speed** (Ollama 5.9 → 22 tok/s; GPU not worth it yet) | [`docs/llm-performance.md`](docs/llm-performance.md) | Done |
-| **CPU clock cap on battery** (8.8 → 7.7 W in the same browsing session) | [`config/power/`](config/power/) | Works |
+| **Power profiles that work** (CPU clock caps per KDE profile; 8.8 → 6.8 W in the same browsing session) | [`config/power/`](config/power/) | Works |
+| **Speakers sleep when silent in Power Saver** (about 1 W) | [`config/audio/zenbook-speaker-idle`](config/audio/zenbook-speaker-idle) | Works |
 | **Boot look**: Breeze GRUB and splash, short entry names | [`config/boot/boot-look.sh`](config/boot/boot-look.sh) | Works |
 | Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain being re-measured |
 
@@ -101,7 +102,7 @@ loaded, the hook does nothing and you get the stock levels.
 | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Log of every fix: power, display, audio, webcam, GPU, sleep, GRUB, kernel, LEDs, LLM |
 | [`config/camera/`](config/camera/) | Webcam relay, libcamera 0.7 tuning, privacy switch, installer ([README](config/camera/README.md)) |
 | [`config/leds/`](config/leds/) | Mic-mute key LED service |
-| [`config/power/`](config/power/) | Power optimizations, including the CPU clock cap on battery |
+| [`config/power/`](config/power/) | Power optimizations, including CPU clock caps per power profile |
 | [`config/boot/`](config/boot/) | Breeze GRUB theme and splash, short GRUB entry names |
 | [`docs/llm-performance.md`](docs/llm-performance.md) | Ollama/llama.cpp benchmarks: threads, speculative draft, Vulkan |
 | [`docs/windows-soundgraph-dump.txt`](docs/windows-soundgraph-dump.txt) | Raw Windows AudioReach graph dump — the evidence for the SP/SP_VI gap |

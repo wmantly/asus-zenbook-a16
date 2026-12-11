@@ -1,0 +1,29 @@
+#!/bin/sh
+# Let the speaker amps and the ADSP path sleep after IDLE seconds of silence,
+# but only in the Power Saver profile (KDE switches to it on battery).
+# 50-zenbook-speakers.conf keeps the speaker endpoint awake forever
+# (session.suspend-timeout-seconds = 0) so sounds start on time; that costs
+# about 1 W (measured 5.9 W awake vs 4.7 W suspended, same desktop load).
+# After a suspend the endpoint reopens on the next sound and stays awake again.
+SPK=alsa_output.platform-sound.HiFi__Speaker__sink
+TUNE=omarchy_speaker_tuning
+IDLE=${ZENBOOK_SPEAKER_IDLE:-10}
+POLL=5
+quiet=0
+while :; do
+  sleep $POLL
+  prof=$(busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles \
+         org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null)
+  case "$prof" in *power-saver*) ;; *) quiet=0; continue ;; esac
+  states=$(pactl list sinks short 2>/dev/null)
+  spk=$(echo "$states" | awk -v n=$SPK '$2==n{print $NF}')
+  tune=$(echo "$states" | awk -v n=$TUNE '$2==n{print $NF}')
+  if [ -z "$spk" ] || [ "$spk" = SUSPENDED ] || [ "$tune" = RUNNING ]; then
+    quiet=0; continue
+  fi
+  quiet=$((quiet + POLL))
+  if [ $quiet -ge "$IDLE" ]; then
+    pactl suspend-sink $SPK 1 && pactl suspend-sink $SPK 0
+    quiet=0
+  fi
+done

@@ -20,7 +20,35 @@
   - `wifi.powersave = 3` in NetworkManager
   - Display: `kscreen-doctor output.eDP-1.mode.2` switches `eDP-1` from 120 Hz to 60 Hz on battery.
 - **Status**: Applied. Governors are `schedutil`, charge limits are 75/80, ASPM policy is `powersave`, the PCIe runtime-PM rule and the sysctl file are installed. Wi-Fi power save is on via `/etc/NetworkManager/conf.d/zz-wifi-powersave-on.conf` (`wifi.powersave = 3`), which is read after `wifi-powersave-off.conf`. The panel is on `2880×1800@60`.
-- **CPU cap on battery (2026-12-10)**: `schedutil` runs the two big clusters (`policy6`, `policy12`) at either 0.88 GHz or the 4.45 GHz top, with almost nothing in between: about 30 min of a 2 h session at the top, while the CPU was 96% idle. With the same Chrome tabs open, capping the clocks cut battery draw from **8.8 W to 7.7 W**. Caps: big clusters 3.03 GHz, `policy0` 2.50 GHz. [`config/power/zenbook-cpu-cap`](../config/power/zenbook-cpu-cap) applies them on battery and restores full clocks on AC. It runs from a udev rule on `power_supply` change events and a boot-time oneshot unit. The installer sets it up, and `/etc/default/zenbook-cpu-cap` overrides the values. `power-profiles-daemon` can't do this here: its only driver is `placeholder`, so Balanced and Power Saver behave the same.
+- **CPU clocks follow the power profile (2026-12-10)**: `schedutil` runs the two big clusters (`policy6`, `policy12`) at either 0.88 GHz or the 4.45 GHz top, with almost nothing in between: about 30 min of a 2 h session at the top while the CPU was 96% idle. `power-profiles-daemon` can't help on its own: its only driver is `placeholder`, so Balanced and Power Saver behaved the same. [`config/power/zenbook-cpu-cap`](../config/power/zenbook-cpu-cap) now gives the KDE profile switch real effect:
+
+  | Profile | Big clusters | `policy0` |
+  |---|---|---|
+  | Balanced on AC | 4.45 GHz (full) | 3.61 GHz (full) |
+  | Balanced on battery | 3.03 GHz | 2.50 GHz |
+  | Power Saver | 2.40 GHz | 2.07 GHz |
+
+  - KDE Energy Saving is set to Balanced on AC and Power Saver on battery and low battery (`[Battery][Performance] PowerProfile=power-saver` in `powerdevilrc`).
+  - A root service (`zenbook-cpu-cap --watch`) follows profile changes over D-Bus, and a udev rule follows the charger.
+  - `/etc/default/zenbook-cpu-cap` overrides the values. Measurement scripts create `/run/zenbook-cpu-cap.pause` to keep it from touching the clocks while they run.
+  - Battery draw with the same Chrome tabs open: **8.8 W uncapped → 7.7 W Balanced on battery → 6.8 W Power Saver**.
+- **Per-core power (2026-12-10)**: measured with [`tools/cpu-power-calibrate.sh`](../tools/cpu-power-calibrate.sh), 4 cores loaded per cluster on battery, corrected for the gauge's lag (time constant about 30 s, update every ~15 s):
+
+  | Core | Speed | Power per core |
+  |---|---|---|
+  | Big | 1.38 GHz | ~0.36 W |
+  | Big | 3.03 GHz | ~3.3 W |
+  | Big | 4.45 GHz | ~10 W |
+  | `policy0` | 1.21 GHz | ~0.19 W |
+  | `policy0` | 2.50 GHz | ~0.73 W |
+  | `policy0` | 3.61 GHz | ~1.8 W |
+
+  - The top big-core speeds cost about 3× the power of 3 GHz for about 1.5× the speed; the clock caps cut exactly that.
+  - Energy-aware scheduling is **already active**: the kernel registers an energy model for all three clusters (`/sys/kernel/debug/energy_model/cpu*`, µW, 4.8 GHz marked inefficient), even though the DT has no `dynamic-power-coefficient` and the OPPs carry 0 V.
+  - Its relative costs match the measurements except at the big cores' top speeds. A replacement model loaded from a module was tried and dropped: nothing to gain.
+- **Speaker path sleeps in Power Saver (2026-12-10)**: `50-zenbook-speakers.conf` keeps the speaker endpoint awake (`session.suspend-timeout-seconds = 0`) so sounds start on time. That keeps the ADSP, the WSA amps and the PipeWire DSP chain running in silence, which costs about **1 W**: 5.9 W awake vs 4.7 W suspended, same desktop load.
+  - [`config/audio/zenbook-speaker-idle`](../config/audio/zenbook-speaker-idle) (user service) suspends the endpoint after 10 s of silence, but only in Power Saver. The next sound reopens it, and amp levels survive the suspend.
+  - On AC (Balanced) the speakers stay always ready, as before.
 - **Boot options**: `clk_ignore_unused pd_ignore_unused` were removed from `/etc/kernel/cmdline` (which the A16 GRUB entries use) and `/etc/default/grub` on 2026-12-10. FixItFoundry dropped them in revision 14 and measured full `s2idle` collapse without them. Keep `s2idle` in `/usr/share/zenbook-a16/glymur-s2idle.conf`.
 
 ---
@@ -93,7 +121,7 @@
 
 - **Issue**: Battery fell about 40% overnight. From 22:00 at 70% to 08:40 at 29% is 41 points. UPower recorded a discharge every 26–31 minutes straight through 00:00–08:00, about 2.0 W. A real suspend would have left a multi-hour gap in that history.
 - **Why**: The machine never suspended. This boot has had short suspends (`/sys/power/suspend_stats/success` is nonzero) but nothing that stayed down. On battery, PowerDevil turns the panel off after 2 minutes (`TurnOffDisplayIdleTimeoutSec=120`) and `AutoSuspendAction=0`, so idle stops at a dark screen. The lid switch exists (`gpio-keys`, `SW_LID`, PowerDevil `isLidPresent=true`) but `[AC] LidAction=0` means closing the lid on AC does nothing, and battery had no lid action and no idle suspend.
-- **Fix**: `~/.config/powerdevilrc` now suspends on lid close for AC and battery (`LidAction=1`). On battery it also suspends after 10 minutes with no input (`AutoSuspendAction=1`, `AutoSuspendIdleTimeoutSec=600`). Reloaded with `qdbus6 org.kde.Solid.PowerManagement reparseConfiguration`. Plugged-in idle still does not auto-suspend. The camera bridge was not running overnight. Speaker amps are kept awake between sounds; that costs power only while the system is awake, and it is not what produced the 2 W overnight line.
+- **Fix**: `~/.config/powerdevilrc` now suspends on lid close for AC and battery (`LidAction=1`). On battery it also suspends after 10 minutes with no input (`AutoSuspendAction=1`, `AutoSuspendIdleTimeoutSec=600`). Reloaded with `qdbus6 org.kde.Solid.PowerManagement reparseConfiguration`. Plugged-in idle still does not auto-suspend. The camera bridge was not running overnight. Speaker amps are kept awake between sounds (about 1 W while awake, see section 1; now released in Power Saver); that is not what produced the 2 W overnight line.
 - **Status**: Config reloaded. Next close-the-lid or 10-minute idle on battery should enter `s2idle`. Confirm in the morning that the charge history has a gap instead of a point every half hour.
 
 ## 7. GRUB Default Kernel Selection

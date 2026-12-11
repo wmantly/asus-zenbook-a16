@@ -46,10 +46,13 @@ put 90-tuning.conf                "$C/pipewire/omarchy-speaker-tuning.conf.d/90-
 put 50-zenbook-speakers.conf      "$C/wireplumber/wireplumber.conf.d/50-zenbook-speakers.conf" 644
 put omarchy-speaker-tuning.service "$C/systemd/user/omarchy-speaker-tuning.service" 644
 put zenbook-amp-levels            "$HOME/.local/bin/zenbook-amp-levels" 755
+put zenbook-speaker-idle          "$HOME/.local/bin/zenbook-speaker-idle" 755
+put zenbook-speaker-idle.service  "$C/systemd/user/zenbook-speaker-idle.service" 644
 
 systemctl --user daemon-reload
 systemctl --user restart wireplumber
 systemctl --user enable omarchy-speaker-tuning.service >/dev/null
+systemctl --user enable zenbook-speaker-idle.service >/dev/null
 systemctl --user restart omarchy-speaker-tuning.service
 sleep 4
 echo

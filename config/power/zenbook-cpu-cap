@@ -1,31 +1,71 @@
 #!/bin/sh
-# Cap CPU clocks on battery, restore them on AC (ASUS Zenbook A16, Snapdragon X2 Elite).
-# schedutil on this chip jumps the big clusters straight from 0.88 GHz to 4.45 GHz;
-# the top bins cost a lot of power for little real speed. Measured with the same
-# Chrome tabs open: 8.8 W uncapped -> 7.7 W capped.
-# Usage: zenbook-cpu-cap [auto|battery|ac]   (auto = follow the charger; default)
-# Override the caps in /etc/default/zenbook-cpu-cap (values in kHz).
-BIG_CAP=3033600     # policy6 + policy12 (max 4454400)
-LITTLE_CAP=2496000  # policy0 (max 3609600)
+# CPU clock caps for the ASUS Zenbook A16 (Snapdragon X2 Elite), driven by the
+# KDE / power-profiles-daemon profile and the charger.
+#
+#   Balanced on AC       -> full clocks (big 4.45 GHz, little 3.61 GHz)
+#   Balanced on battery  -> mild cap    (big 3.03 GHz, little 2.50 GHz)
+#   Power Saver          -> strong cap  (big 2.40 GHz, little 2.07 GHz)
+#
+# power-profiles-daemon has only a "placeholder" driver on this chip, so on its
+# own switching profiles changes nothing; this script gives the switch teeth.
+# schedutil otherwise jumps the big clusters straight from 0.88 GHz to 4.45 GHz.
+# Measured, same Chrome tabs: 8.8 W uncapped -> 7.7 W with the mild cap.
+#
+# Usage: zenbook-cpu-cap [auto|full|mild|strong]   apply once (auto = decide)
+#        zenbook-cpu-cap --watch                   apply, then follow profile changes
+# Override any value in /etc/default/zenbook-cpu-cap (kHz).
+MILD_BIG=3033600;   MILD_LITTLE=2496000
+STRONG_BIG=2400000; STRONG_LITTLE=2073600
 [ -r /etc/default/zenbook-cpu-cap ] && . /etc/default/zenbook-cpu-cap
+# Measurement scripts create this to keep their own clocks while they run.
+PAUSE=/run/zenbook-cpu-cap.pause
 
-mode=${1:-auto}
-if [ "$mode" = auto ]; then
-  mode=battery
+profile() {
+  busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles \
+    org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null | sed 's/^s "\(.*\)"$/\1/'
+}
+
+on_ac() {
   for s in /sys/class/power_supply/*; do
-    [ "$(cat "$s/type" 2>/dev/null)" = Mains ] || [ "$(cat "$s/type" 2>/dev/null)" = USB ] || continue
-    [ "$(cat "$s/online" 2>/dev/null)" = 1 ] && mode=ac
+    case "$(cat "$s/type" 2>/dev/null)" in Mains|USB) ;; *) continue ;; esac
+    [ "$(cat "$s/online" 2>/dev/null)" = 1 ] && return 0
   done
-fi
+  return 1
+}
 
-for p in /sys/devices/system/cpu/cpufreq/policy*; do
-  hw=$(cat "$p/cpuinfo_max_freq")
-  case "${p##*/}" in
-    policy0) cap=$LITTLE_CAP ;;
-    *)       cap=$BIG_CAP ;;
-  esac
-  [ "$mode" = ac ] && cap=$hw
-  [ "$cap" -gt "$hw" ] && cap=$hw
-  echo "$cap" > "$p/scaling_max_freq"
-done
-logger -t zenbook-cpu-cap "mode=$mode" 2>/dev/null || true
+apply() {
+  [ -e "$PAUSE" ] && return 0
+  mode=${1:-auto}
+  if [ "$mode" = auto ]; then
+    if [ "$(profile)" = power-saver ]; then mode=strong
+    elif on_ac; then mode=full
+    else mode=mild; fi
+  fi
+  for p in /sys/devices/system/cpu/cpufreq/policy*; do
+    hw=$(cat "$p/cpuinfo_max_freq")
+    case "$mode:${p##*/}" in
+      mild:policy0)   cap=$MILD_LITTLE ;;
+      mild:*)         cap=$MILD_BIG ;;
+      strong:policy0) cap=$STRONG_LITTLE ;;
+      strong:*)       cap=$STRONG_BIG ;;
+      *)              cap=$hw ;;
+    esac
+    [ "$cap" -gt "$hw" ] && cap=$hw
+    [ "$(cat "$p/scaling_max_freq")" = "$cap" ] || echo "$cap" > "$p/scaling_max_freq"
+  done
+  [ "$mode" = "${last:-}" ] || logger -t zenbook-cpu-cap "mode=$mode" 2>/dev/null || true
+  last=$mode
+}
+
+if [ "${1:-}" = --watch ]; then
+  apply auto
+  # Re-apply whenever the profile changes (KDE battery applet, or KDE switching
+  # profiles on plug/unplug). The udev rule covers charger events on its own.
+  gdbus monitor --system --dest org.freedesktop.UPower.PowerProfiles \
+    --object-path /org/freedesktop/UPower/PowerProfiles |
+  while read -r line; do
+    case "$line" in *ActiveProfile*) apply auto ;; esac
+  done
+  exit 1
+fi
+apply "${1:-auto}"

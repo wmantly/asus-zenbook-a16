@@ -179,4 +179,13 @@
 - **Why**: The dock is an MST hub (sink DPCD rev 1.2, `MSTM_CAP` = 1, read through `/dev/drm_dp_aux1`). The `msm` DP driver in revision 16 has no MST support, so the laptop sends one stream (`DP-2`, DP alt mode on Type-C port1) and the dock copies it to every output.
 - **Upstream**: Qualcomm's "drm/msm/dp: Add MST support for MSM chipsets" (v9, 2026-11-19, 29 patches) says "Type-C MST has been validated on Glymur with MST dongles". It depends on Dmitry Baryshkov's "drm: handle IRQ_HPD events correctly". Under review, not merged as of 2026-12-11. FixItFoundry already carries two of its patches.
 - **Workaround**: one monitor on the laptop's own HDMI port and one on the dock gives two independent external screens.
+- **Related: wireless mouse lags on the dock (2026-12-11)**: a Logi Bolt receiver on a USB-C dock hub, with USB gigabit Ethernet on the same dock, loses most of its reports. Two docks were tried (Realtek RTL8153 and ASIX AX88179 Ethernet); the second was worse. Measured with [`tools/mouse-latency.py`](../tools/mouse-latency.py) (15 s of circles):
+
+  | Receiver on | Reports/s | p95 gap | p99 gap | Gaps > 25 ms |
+  |---|---|---|---|---|
+  | Dock | 41 | 82 ms | 187 ms | 123 |
+  | Laptop's own USB-A port | 120 | 8.0 ms | 8.1 ms | 5 |
+
+  - **Fix**: plug the receiver into the laptop (or a short extension). The likely cause is 2.4 GHz noise from the dock's USB 3 traffic, or the dock hub handling the receiver's full-speed traffic badly while the 5 Gb/s side is busy. Not yet separated.
+  - **Side note**: `firmware-realtek` was missing, so the RTL8153 ran without its `rtl8153a-3.fw` patch. Installing it did not change the lag.
 

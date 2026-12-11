@@ -171,3 +171,12 @@
 ## 10. Local LLM speed
 - **Issue**: Ollama was slow (about 6 tok/s on a 26B IQ4_NL model).
 - **Why / Fix**: Ollama defaulted to 18 threads, and generation collapses past 12 on this chip. The model's speculative draft also halved the speed. A Modelfile with `num_thread 12` and `draft_num_predict 0` brings it to **22–23 tok/s**. The Adreno GPU (Vulkan/turnip) is 5× slower at generation for now. Full numbers: [`docs/llm-performance.md`](llm-performance.md).
+
+---
+
+## 11. External displays: MST docks mirror instead of extending (known, fix in progress)
+- **Issue**: A BENFEI 11-in-1 USB-C dock (dual HDMI + VGA) shows the same picture on both HDMI monitors. The same dock extends normally on an Intel/AMD Linux laptop.
+- **Why**: The dock is an MST hub (sink DPCD rev 1.2, `MSTM_CAP` = 1, read through `/dev/drm_dp_aux1`). The `msm` DP driver in revision 16 has no MST support, so the laptop sends one stream (`DP-2`, DP alt mode on Type-C port1) and the dock copies it to every output.
+- **Upstream**: Qualcomm's "drm/msm/dp: Add MST support for MSM chipsets" (v9, 2026-11-19, 29 patches) says "Type-C MST has been validated on Glymur with MST dongles". It depends on Dmitry Baryshkov's "drm: handle IRQ_HPD events correctly". Under review, not merged as of 2026-12-11. FixItFoundry already carries two of its patches.
+- **Workaround**: one monitor on the laptop's own HDMI port and one on the dock gives two independent external screens.
+

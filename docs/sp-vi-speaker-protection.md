@@ -98,3 +98,10 @@ Since this machine is Glymur, the author's `glymur` trees are a realistic test
 target (custom kernel + DT + topology + UCM2). **Medium effort, now the
 highest-value next step.** A data point and test offer were sent to the v5
 thread on 2026-12-10.
+**2026-12-11:** the series author replied on the thread (message
+`cf80422e-d6cd-41ba-b97e-aadb99accfcb@oss.qualcomm.com`). He agrees the -3 dB
+cap without SP is the loudness ceiling and that SP is the right way to go
+louder safely. He plans to post **v6** "today or early next week" and to test
+it end to end on the A16 himself, including the topology changes, then share
+the details. Next step here: wait for v6 and its A16 notes, then test on this
+machine, including calibration.

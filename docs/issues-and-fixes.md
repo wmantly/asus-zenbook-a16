@@ -20,6 +20,7 @@
   - `wifi.powersave = 3` in NetworkManager
   - Display: `kscreen-doctor output.eDP-1.mode.2` switches `eDP-1` from 120 Hz to 60 Hz on battery.
 - **Status**: Applied. Governors are `schedutil`, charge limits are 75/80, ASPM policy is `powersave`, the PCIe runtime-PM rule and the sysctl file are installed. Wi-Fi power save is on via `/etc/NetworkManager/conf.d/zz-wifi-powersave-on.conf` (`wifi.powersave = 3`), which is read after `wifi-powersave-off.conf`. The panel is on `2880×1800@60`.
+- **CPU cap on battery (2026-12-10)**: `schedutil` runs the two big clusters (`policy6`, `policy12`) at either 0.88 GHz or the 4.45 GHz top, with almost nothing in between: about 30 min of a 2 h session at the top, while the CPU was 96% idle. With the same Chrome tabs open, capping the clocks cut battery draw from **8.8 W to 7.7 W**. Caps: big clusters 3.03 GHz, `policy0` 2.50 GHz. [`config/power/zenbook-cpu-cap`](../config/power/zenbook-cpu-cap) applies them on battery and restores full clocks on AC. It runs from a udev rule on `power_supply` change events and a boot-time oneshot unit. The installer sets it up, and `/etc/default/zenbook-cpu-cap` overrides the values. `power-profiles-daemon` can't do this here: its only driver is `placeholder`, so Balanced and Power Saver behave the same.
 - **Boot options**: `clk_ignore_unused pd_ignore_unused` were removed from `/etc/kernel/cmdline` (which the A16 GRUB entries use) and `/etc/default/grub` on 2026-12-10. FixItFoundry dropped them in revision 14 and measured full `s2idle` collapse without them. Keep `s2idle` in `/usr/share/zenbook-a16/glymur-s2idle.conf`.
 
 ---
@@ -102,6 +103,10 @@
   ```
   sudo sed -i 's/20261129-final1/20261209-final1/' /etc/default/grub.d/99-zenbook-a16-default.cfg && sudo update-grub
   ```
+- **Boot look (2026-12-10)**: [`config/boot/boot-look.sh`](../config/boot/boot-look.sh) installs the Breeze GRUB theme with a larger font mode (`GRUB_GFXMODE=1280x800,…`) and the Breeze Plymouth splash. It adds `splash` to `/etc/kernel/cmdline`, points `GRUB_DEFAULT` at the newest A16 kernel and rebuilds the initramfs.
+  - It also installs [`06_zenbook_a16_short`](../config/boot/06_zenbook_a16_short), which runs FixItFoundry's generator and renames entries to `Linux 7.3.6 (2026-12-09)`, newest first and above Windows. The entry ids are unchanged, so `GRUB_DEFAULT` and FixItFoundry's tools still match.
+  - `dpkg-statoverride` sets `41_zenbook_a16` (now duplicated by the new hook), `10_linux` and `20_linux_xen` to 0644. Debian's own entries have no DTB and can't boot this machine.
+  - `GRUB_BACKGROUND=""` removes Debian's wallpaper from the "Booting …" text screen GRUB shows after an entry is picked. That screen can't be turned off, but it is now plain black.
 
 ---
 

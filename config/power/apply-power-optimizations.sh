@@ -15,10 +15,17 @@ TMPFILES_CONF="/etc/tmpfiles.d/zenbook-a16-power-tuning.conf"
 UDEV_RULES="/etc/udev/rules.d/91-zenbook-a16-pcie-pm.rules"
 SYSCTL_CONF="/etc/sysctl.d/99-zenbook-a16-power.conf"
 NM_CONF="/etc/NetworkManager/conf.d/99-wifi-powersave-on.conf"
+CAP_BIN="/usr/local/sbin/zenbook-cpu-cap"
+CAP_RULES="/etc/udev/rules.d/91-zenbook-a16-cpu-cap.rules"
+CAP_UNIT="/etc/systemd/system/zenbook-cpu-cap.service"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 
 if [[ "${1:-}" == "--revert" ]]; then
   echo "Reverting Zenbook A16 power optimizations..."
-  rm -f "$TMPFILES_CONF" "$UDEV_RULES" "$SYSCTL_CONF" "$NM_CONF"
+  systemctl disable zenbook-cpu-cap.service 2>/dev/null || true
+  [[ -x "$CAP_BIN" ]] && "$CAP_BIN" ac
+  rm -f "$TMPFILES_CONF" "$UDEV_RULES" "$SYSCTL_CONF" "$NM_CONF" "$CAP_BIN" "$CAP_RULES" "$CAP_UNIT"
+  systemctl daemon-reload
   udevadm control --reload-rules
   sysctl --system >/dev/null
   systemctl reload NetworkManager 2>/dev/null || true
@@ -63,6 +70,26 @@ cat >"$NM_CONF" <<'EOF'
 wifi.powersave = 3
 EOF
 
+# 5. Cap CPU clocks on battery, full speed on AC (charger plug/unplug + boot)
+install -m 0755 "$HERE/zenbook-cpu-cap" "$CAP_BIN"
+cat >"$CAP_RULES" <<'EOF'
+SUBSYSTEM=="power_supply", ACTION=="change", RUN+="/usr/local/sbin/zenbook-cpu-cap"
+EOF
+cat >"$CAP_UNIT" <<'EOF'
+[Unit]
+Description=Zenbook A16: cap CPU clocks on battery
+After=sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zenbook-cpu-cap
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable zenbook-cpu-cap.service
+
 echo "=== Applying settings now ==="
 systemd-tmpfiles --create "$TMPFILES_CONF"
 udevadm control --reload-rules
@@ -70,6 +97,7 @@ udevadm trigger --subsystem-match=pci --action=change
 sysctl -p "$SYSCTL_CONF" >/dev/null
 systemctl reload NetworkManager 2>/dev/null || true
 iw dev wlP4p1s0 set power_save on 2>/dev/null || true
+"$CAP_BIN"
 
 echo ""
 echo "=== Verification ==="
@@ -82,6 +110,7 @@ for d in 0004:01:00.0 0005:01:00.0; do
 done
 echo "Battery charge thresholds: start=$(cat /sys/class/power_supply/qcom-battmgr-bat/charge_control_start_threshold)% end=$(cat /sys/class/power_supply/qcom-battmgr-bat/charge_control_end_threshold)%"
 echo "Wi-Fi power save: $(iw dev wlP4p1s0 get power_save 2>/dev/null || echo unknown)"
+echo "CPU max clocks: $(cat /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq | tr '\n' ' ')(kHz; capped on battery)"
 echo "NMI watchdog: $(sysctl -n kernel.nmi_watchdog), dirty_writeback_centisecs: $(sysctl -n vm.dirty_writeback_centisecs)"
 echo ""
 echo "Done! Tip: You can also switch eDP-1 to 60 Hz on battery via KDE Display Settings or:"

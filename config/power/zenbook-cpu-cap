@@ -1,0 +1,31 @@
+#!/bin/sh
+# Cap CPU clocks on battery, restore them on AC (ASUS Zenbook A16, Snapdragon X2 Elite).
+# schedutil on this chip jumps the big clusters straight from 0.88 GHz to 4.45 GHz;
+# the top bins cost a lot of power for little real speed. Measured with the same
+# Chrome tabs open: 8.8 W uncapped -> 7.7 W capped.
+# Usage: zenbook-cpu-cap [auto|battery|ac]   (auto = follow the charger; default)
+# Override the caps in /etc/default/zenbook-cpu-cap (values in kHz).
+BIG_CAP=3033600     # policy6 + policy12 (max 4454400)
+LITTLE_CAP=2496000  # policy0 (max 3609600)
+[ -r /etc/default/zenbook-cpu-cap ] && . /etc/default/zenbook-cpu-cap
+
+mode=${1:-auto}
+if [ "$mode" = auto ]; then
+  mode=battery
+  for s in /sys/class/power_supply/*; do
+    [ "$(cat "$s/type" 2>/dev/null)" = Mains ] || [ "$(cat "$s/type" 2>/dev/null)" = USB ] || continue
+    [ "$(cat "$s/online" 2>/dev/null)" = 1 ] && mode=ac
+  done
+fi
+
+for p in /sys/devices/system/cpu/cpufreq/policy*; do
+  hw=$(cat "$p/cpuinfo_max_freq")
+  case "${p##*/}" in
+    policy0) cap=$LITTLE_CAP ;;
+    *)       cap=$BIG_CAP ;;
+  esac
+  [ "$mode" = ac ] && cap=$hw
+  [ "$cap" -gt "$hw" ] && cap=$hw
+  echo "$cap" > "$p/scaling_max_freq"
+done
+logger -t zenbook-cpu-cap "mode=$mode" 2>/dev/null || true

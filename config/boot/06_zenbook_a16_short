@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# GRUB hook: FixItFoundry's Zenbook A16 entries with short titles, newest
+# kernel first, listed before Windows. Entry IDs are unchanged, so
+# GRUB_DEFAULT and zenbook-a16-support's own tools keep working.
+#
+#   'Zenbook A16 7.3.6-ZenbookA16-20261209-final1-a16pkg16+'
+#     -> 'Linux 7.3.6 (2026-12-09)'
+#
+# Installed by config/boot/boot-look.sh, which also disables the original
+# 41_zenbook_a16 hook (dpkg-statoverride, so package updates keep it off).
+# Any failure exits non-zero, and grub-mkconfig then keeps the old grub.cfg.
+import os
+import re
+import subprocess
+import sys
+
+GEN = '/usr/lib/zenbook-a16/boot-artifacts.py'
+env = dict(os.environ, PATH=os.environ.get('PATH', '') + ':/usr/sbin:/sbin')
+out = subprocess.run([sys.executable, GEN, 'grub'], env=env, check=True,
+                     capture_output=True, text=True).stdout
+
+header, entries, cur = [], [], None
+for line in out.splitlines():
+    if line.startswith('menuentry '):
+        cur = [line]
+    elif cur is not None:
+        cur.append(line)
+        if line == '}':
+            entries.append(cur)
+            cur = None
+    else:
+        header.append(line)
+if not entries:
+    sys.exit('06_zenbook_a16_short: no Zenbook A16 entries generated')
+
+
+def short(line):
+    m = re.match(r"menuentry 'Zenbook A16 ([0-9.]+)-ZenbookA16-(\d{4})(\d\d)(\d\d)-[^']*'(.*)", line)
+    return f"menuentry 'Linux {m[1]} ({m[2]}-{m[3]}-{m[4]})'{m[5]}" if m else line
+
+
+print('\n'.join(header))
+for entry in reversed(entries):
+    print(short(entry[0]))
+    print('\n'.join(entry[1:]))

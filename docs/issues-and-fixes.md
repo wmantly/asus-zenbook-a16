@@ -186,6 +186,6 @@
   | Dock | 41 | 82 ms | 187 ms | 123 |
   | Laptop's own USB-A port | 120 | 8.0 ms | 8.1 ms | 5 |
 
-  - **Fix**: plug the receiver into the laptop (or a short extension). The likely cause is 2.4 GHz noise from the dock's USB 3 traffic, or the dock hub handling the receiver's full-speed traffic badly while the 5 Gb/s side is busy. Not yet separated.
+  - **Workaround**: plug the receiver into the laptop. The cause is on the laptop side: the Type-C USB controller loses full-speed reports behind the dock hub while the 5 Gb/s side is busy. Not radio: still lags with the receiver on an extension cable. Reported as [FixItFoundry#24](https://github.com/FixItFoundry/zenbook-a16-linux/issues/24), with an untested DWC3 park-mode DTB lead (`tools/test-boot-setup.sh`).
   - **Side note**: `firmware-realtek` was missing, so the RTL8153 ran without its `rtl8153a-3.fw` patch. Installing it did not change the lag.
 

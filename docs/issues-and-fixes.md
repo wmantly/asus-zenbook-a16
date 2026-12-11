@@ -144,6 +144,8 @@
   - `dpkg-statoverride` sets `41_zenbook_a16` (now duplicated by the new hook), `10_linux` and `20_linux_xen` to 0644. Debian's own entries have no DTB and can't boot this machine.
   - `GRUB_BACKGROUND=""` removes Debian's wallpaper from the "Booting …" text screen GRUB shows after an entry is picked. That screen can't be turned off, but it is now plain black.
 
+- **Re-measured (2026-12-11)**: on revision 16 without `clk_ignore_unused pd_ignore_unused`, lid closed at 23:01 at 44% (31.47 Wh) and opened at 08:41 at 39% (27.63 Wh). That is 3.8 Wh in 9 h 40 min, an average of **about 0.4 W** including the minutes awake around lid close and open, down from about 2 W. `suspend_stats` shows one successful suspend and no failures (`s2idle`). A full battery now lasts about a week asleep.
+
 ---
 
 ## 8. Kernel update to FixItFoundry revision 16 (2026-12-10)

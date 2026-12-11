@@ -82,7 +82,7 @@ loaded, the hook does nothing and you get the stock levels.
 | **Power profiles that work** (CPU clock caps per KDE profile; 8.8 → 6.8 W in the same browsing session) | [`config/power/`](config/power/) | Works |
 | **Speakers sleep when silent in Power Saver** (about 1 W) | [`config/audio/zenbook-speaker-idle`](config/audio/zenbook-speaker-idle) | Works |
 | **Boot look**: Breeze GRUB and splash, short entry names | [`config/boot/boot-look.sh`](config/boot/boot-look.sh) | Works |
-| Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain being re-measured |
+| Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain now about 0.4 W (was 2 W) |
 
 > ⚠️ Don't load Debian 13's `v4l2loopback-dkms` 0.15.0 on kernel ≥ 6.18. It
 > oopses on the first device query and, if it's loaded at boot, the machine won't

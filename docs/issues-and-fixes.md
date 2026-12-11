@@ -49,6 +49,10 @@
 - **Speaker path sleeps in Power Saver (2026-12-10)**: `50-zenbook-speakers.conf` keeps the speaker endpoint awake (`session.suspend-timeout-seconds = 0`) so sounds start on time. That keeps the ADSP, the WSA amps and the PipeWire DSP chain running in silence, which costs about **1 W**: 5.9 W awake vs 4.7 W suspended, same desktop load.
   - [`config/audio/zenbook-speaker-idle`](../config/audio/zenbook-speaker-idle) (user service) suspends the endpoint after 10 s of silence, but only in Power Saver. The next sound reopens it, and amp levels survive the suspend.
   - On AC (Balanced) the speakers stay always ready, as before.
+- **Chrome Energy Saver (2026-12-10)**: Chrome 159 on Linux hides the Energy Saver ("battery saver") control in Settings → Performance, but the feature works. With Chrome fully quit, set `performance_tuning.battery_saver_mode.state` in `~/.config/google-chrome/Local State` to `2`, which means on when unplugged (0 off, 1 below 20%, 3 always). Chrome sees the battery: the leaf icon appears on battery. Memory Saver (`performance_tuning.high_efficiency_mode.state`) was already on.
+  ```sh
+  python3 -c 'import json;f="Local State";d=json.load(open(f));d.setdefault("performance_tuning",{}).setdefault("battery_saver_mode",{})["state"]=2;json.dump(d,open(f,"w"))'   # run in ~/.config/google-chrome with Chrome closed
+  ```
 - **Idle wakeups (2026-12-10, powertop)**: with Chrome closed, the system idles at about 590 wakeups/s and 7% CPU; cores sit 96–99% in idle states.
   - The webcam relay spawned `pw-link -l` every second. Each spawn woke PipeWire, WirePlumber, pipewire-pulse, the session bus and the portal, about 40 wakeups/s in total; the session bus alone went from 11/s to 0.1/s once it stopped.
   - The relay now follows links through one long-running `pw-dump -m`, so it only wakes on PipeWire changes. The black keep-alive frame stays at 1/s.

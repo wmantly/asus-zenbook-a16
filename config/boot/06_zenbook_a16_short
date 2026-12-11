@@ -11,9 +11,11 @@
 # Any failure exits non-zero, and grub-mkconfig then keeps the old grub.cfg.
 #
 # Test entry: if /etc/default/zenbook-a16-test exists, one extra entry is
-# added for the newest kernel with extra boot options, id 'zenbook-a16-test':
+# added for the newest kernel, id 'zenbook-a16-test', with extra boot options
+# and/or a different device tree:
 #     NAME="PSR"
 #     OPTIONS="msm.psr_enabled=1"
+#     DTB="/boot/dtb-test"        (a file next to the normal DTB)
 # Boot it once with:  sudo grub-reboot zenbook-a16-test && reboot
 import os
 import re
@@ -47,14 +49,21 @@ def short(line):
 
 def test_entry(entry):
     try:
-        conf = dict(re.findall(r'^(NAME|OPTIONS)="?([^"\n]*)"?', open('/etc/default/zenbook-a16-test').read(), re.M))
+        conf = dict(re.findall(r'^(NAME|OPTIONS|DTB)="?([^"\n]*)"?', open('/etc/default/zenbook-a16-test').read(), re.M))
     except FileNotFoundError:
         return None
-    if not conf.get('OPTIONS'):
+    if not conf.get('OPTIONS') and not conf.get('DTB'):
         return None
     head = re.sub(r"--id '[^']*'", "--id 'zenbook-a16-test'", short(entry[0]))
     head = re.sub(r"^menuentry '([^']*)'", lambda m: f"menuentry '{m[1]} - {conf.get('NAME', 'test')} test'", head)
-    body = [line + ' ' + conf['OPTIONS'] if line.lstrip().startswith('linux ') else line for line in entry[1:]]
+    body = []
+    for line in entry[1:]:
+        if line.lstrip().startswith('linux ') and conf.get('OPTIONS'):
+            line += ' ' + conf['OPTIONS']
+        elif line.lstrip().startswith('devicetree ') and conf.get('DTB'):
+            # keep GRUB's path prefix (e.g. a btrfs subvolume) and swap the file
+            line = re.sub(r'/[^/\s]+$', '/' + os.path.basename(conf['DTB']), line)
+        body.append(line)
     return [head] + body
 
 

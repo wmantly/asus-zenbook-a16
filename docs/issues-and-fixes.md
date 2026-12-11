@@ -49,6 +49,10 @@
 - **Speaker path sleeps in Power Saver (2026-12-10)**: `50-zenbook-speakers.conf` keeps the speaker endpoint awake (`session.suspend-timeout-seconds = 0`) so sounds start on time. That keeps the ADSP, the WSA amps and the PipeWire DSP chain running in silence, which costs about **1 W**: 5.9 W awake vs 4.7 W suspended, same desktop load.
   - [`config/audio/zenbook-speaker-idle`](../config/audio/zenbook-speaker-idle) (user service) suspends the endpoint after 10 s of silence, but only in Power Saver. The next sound reopens it, and amp levels survive the suspend.
   - On AC (Balanced) the speakers stay always ready, as before.
+- **Idle wakeups (2026-12-10, powertop)**: with Chrome closed, the system idles at about 590 wakeups/s and 7% CPU; cores sit 96–99% in idle states.
+  - The webcam relay spawned `pw-link -l` every second. Each spawn woke PipeWire, WirePlumber, pipewire-pulse, the session bus and the portal, about 40 wakeups/s in total; the session bus alone went from 11/s to 0.1/s once it stopped.
+  - The relay now follows links through one long-running `pw-dump -m`, so it only wakes on PipeWire changes. The black keep-alive frame stays at 1/s.
+  - Still open, kernel side: the two USB-C DisplayPort controllers (`af64000`, `af6c000`) and their USB hosts (`a600000`, `a800000`) stay runtime-active with nothing plugged in. `DP_EXT_IRQ` fires about 300/s across seven interrupt lines. The internal-only USB host `a400000` suspends normally.
 - **Boot options**: `clk_ignore_unused pd_ignore_unused` were removed from `/etc/kernel/cmdline` (which the A16 GRUB entries use) and `/etc/default/grub` on 2026-12-10. FixItFoundry dropped them in revision 14 and measured full `s2idle` collapse without them. Keep `s2idle` in `/usr/share/zenbook-a16/glymur-s2idle.conf`.
 
 ---

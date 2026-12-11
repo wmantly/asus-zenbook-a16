@@ -12,6 +12,9 @@ black frame per second, so it keeps a negotiated format and stays linkable.
 Chrome also needs: chrome://flags/#enable-webrtc-pipewire-camera enabled, and
 the portal permission store allowing the camera for host apps (see README).
 """
+import codecs
+import json
+import os
 import subprocess
 import sys
 
@@ -101,14 +104,80 @@ def stop_camera():
     return False
 
 
+# Consumers are tracked from one long-running `pw-dump --monitor`, which
+# streams changes as JSON. (Spawning `pw-link -l` every second cost about 40
+# wakeups/s across PipeWire, the session bus and the portal.)
+node_id = None
+links = {}     # link id -> output node id
+dump = None
+dump_buf = ''
+
+
+def on_dump(src, cond):
+    global node_id, dump_buf
+    try:
+        data = utf8.decode(os.read(dump.stdout.fileno(), 1 << 20))
+    except BlockingIOError:
+        return True
+    except OSError:
+        data = ''
+    if not data:              # pw-dump exited (PipeWire restart): reconnect
+        GLib.timeout_add_seconds(2, start_dump)
+        return False
+    dump_buf += data
+    dec = json.JSONDecoder()
+    while True:
+        dump_buf = dump_buf.lstrip()
+        if not dump_buf:
+            break
+        try:
+            objs, end = dec.raw_decode(dump_buf)
+        except ValueError:
+            break             # incomplete update; wait for more
+        dump_buf = dump_buf[end:]
+        for o in objs if isinstance(objs, list) else []:
+            info = o.get('info')
+            if info is None:                  # object removed
+                links.pop(o.get('id'), None)
+                if o.get('id') == node_id:
+                    node_id = None
+                continue
+            kind = o.get('type', '')
+            if kind.endswith(':Node') and (info.get('props') or {}).get('node.name') == NODE:
+                node_id = o['id']
+            elif kind.endswith(':Link'):
+                links[o['id']] = info.get('output-node-id')
+    tick_consumers()
+    return True
+
+
+def start_dump():
+    global dump, dump_buf, node_id, utf8
+    if dump:
+        dump.kill()
+        dump.wait()
+    links.clear()
+    node_id, dump_buf = None, ''
+    utf8 = codecs.getincrementaldecoder('utf-8')('replace')
+    dump = subprocess.Popen(['pw-dump', '-m', '-N'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    os.set_blocking(dump.stdout.fileno(), False)
+    GLib.io_add_watch(dump.stdout.fileno(), GLib.PRIORITY_DEFAULT,
+                      GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR, on_dump)
+    return False
+
+
 def has_consumer():
-    lines = subprocess.run(['pw-link', '-l', '-o'], capture_output=True, text=True).stdout.splitlines()
-    return any(line.startswith(f'{NODE}:') and i + 1 < len(lines)
-               and lines[i + 1].lstrip().startswith('|->')
-               for i, line in enumerate(lines))
+    return node_id is not None and node_id in links.values()
+
+
+def tick_consumers():
+    if has_consumer():
+        start_camera()
 
 
 def tick():
+    """Once a second: stop the camera after STOP_AFTER idle seconds, and keep
+    the node's format alive with a black frame while the camera is off."""
     global idle
     if has_consumer():
         idle = 0
@@ -124,6 +193,7 @@ def tick():
 
 sink.set_state(Gst.State.PLAYING)
 led(False)
+start_dump()
 tick()
 GLib.timeout_add(1000, tick)
 try:

@@ -9,6 +9,12 @@
 # Installed by config/boot/boot-look.sh, which also disables the original
 # 41_zenbook_a16 hook (dpkg-statoverride, so package updates keep it off).
 # Any failure exits non-zero, and grub-mkconfig then keeps the old grub.cfg.
+#
+# Test entry: if /etc/default/zenbook-a16-test exists, one extra entry is
+# added for the newest kernel with extra boot options, id 'zenbook-a16-test':
+#     NAME="PSR"
+#     OPTIONS="msm.psr_enabled=1"
+# Boot it once with:  sudo grub-reboot zenbook-a16-test && reboot
 import os
 import re
 import subprocess
@@ -39,7 +45,23 @@ def short(line):
     return f"menuentry 'Linux {m[1]} ({m[2]}-{m[3]}-{m[4]})'{m[5]}" if m else line
 
 
+def test_entry(entry):
+    try:
+        conf = dict(re.findall(r'^(NAME|OPTIONS)="?([^"\n]*)"?', open('/etc/default/zenbook-a16-test').read(), re.M))
+    except FileNotFoundError:
+        return None
+    if not conf.get('OPTIONS'):
+        return None
+    head = re.sub(r"--id '[^']*'", "--id 'zenbook-a16-test'", short(entry[0]))
+    head = re.sub(r"^menuentry '([^']*)'", lambda m: f"menuentry '{m[1]} - {conf.get('NAME', 'test')} test'", head)
+    body = [line + ' ' + conf['OPTIONS'] if line.lstrip().startswith('linux ') else line for line in entry[1:]]
+    return [head] + body
+
+
 print('\n'.join(header))
 for entry in reversed(entries):
     print(short(entry[0]))
     print('\n'.join(entry[1:]))
+test = test_entry(entries[-1])
+if test:
+    print('\n'.join(test))

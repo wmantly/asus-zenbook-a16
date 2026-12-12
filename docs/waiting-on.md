@@ -94,8 +94,16 @@ Nothing right now (2026-12-12). Offers still open if the maintainer takes them u
     power state. Fits the failed first SuperSpeed address on every port0 plug.
   - `cabf647` (early/hwe/glymur) dwc3-qcom: reset the xHCI on resume on Glymur
     (devices lost after s2idle). `23c9537`: USB2 controller clock 120 -> 60 MHz.
-- **When FixItFoundry carries them (check pkg17 notes):** rerun
-  `tools/usb-c-plug-trial.sh` (first plug after boot) and `tools/parkmode-check.sh`.
+- **Tested 2026-12-12: no effect on our dock bugs.** `c13c73b` + `2214e0e` (ported) and
+  `30cbd55` built as pkg16 modules (source verified identical to pkg16 first; kept in
+  `~/asus/qc-usb/` with `install.sh` / `--remove`). Both SMB2370s are Barrington V2 (rev
+  0x04, babble timer active). Still: port0 first plug after boot dead, failed first SS
+  address 6/6 + NIC bounce 5/6, mouse lag 52 reports/s p99 240 ms at 252 Mbit/s. Not worth
+  carrying for us; `cabf647` (built-in dwc3-qcom) untested.
+- **Current theory for the first-plug failure:** port0 already reports data role "host"
+  from boot, so the first plug brings no role change to wake the runtime-suspended
+  controller, and connect-wake from the suspended PHY doesn't fire. Test: keep
+  `a600000.usb` + its `xhci-hcd.*` at `power/control=on` before the first plug.
 
 ### FixItFoundry#25: battery floor (our Wi-Fi claim was wrong)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/25

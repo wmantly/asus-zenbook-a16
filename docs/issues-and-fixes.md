@@ -13,13 +13,13 @@
 - **Why**: `power-profiles-daemon` uses `PlatformDriver: placeholder` on this platform so it doesn't tune governors/PCIe; Wi-Fi power save was disabled in `/etc/NetworkManager/conf.d/wifi-powersave-off.conf`.
 - **Fix**: Created [`config/power/apply-power-optimizations.sh`](../config/power/apply-power-optimizations.sh) (with `--revert` support) to configure:
   - `schedutil` CPU governor on all 3 clusters (`policy0`, `policy6`, `policy12`) via `tmpfiles.d`
-  - PCIe ASPM `powersave` via `tmpfiles.d`
+  - PCIe ASPM `powersupersave` (L1 plus L1.1/L1.2) via `tmpfiles.d`; it was `powersave` until 2026-12-12, see below
   - Battery charge limits `75%` start / `80%` end on `qcom-battmgr-bat` via `tmpfiles.d`
   - PCIe runtime PM (`auto`) on `0004:01:00.0` and `0005:01:00.0` via `udev`
   - `kernel.nmi_watchdog = 0` and `vm.dirty_writeback_centisecs = 1500` via `sysctl.d`
   - `wifi.powersave = 3` in NetworkManager
   - Display: `kscreen-doctor output.eDP-1.mode.2` switches `eDP-1` from 120 Hz to 60 Hz on battery.
-- **Status**: Applied. Governors are `schedutil`, charge limits are 75/80, ASPM policy is `powersave`, the PCIe runtime-PM rule and the sysctl file are installed. Wi-Fi power save is on via `/etc/NetworkManager/conf.d/zz-wifi-powersave-on.conf` (`wifi.powersave = 3`), which is read after `wifi-powersave-off.conf`. The panel is on `2880×1800@60`.
+- **Status**: Applied. Governors are `schedutil`, charge limits are 75/80, ASPM policy is `powersupersave`, the PCIe runtime-PM rule and the sysctl file are installed. Wi-Fi power save is on via `/etc/NetworkManager/conf.d/zz-wifi-powersave-on.conf` (`wifi.powersave = 3`), which is read after `wifi-powersave-off.conf`. The panel is on `2880×1800@60`.
 - **CPU clocks follow the power profile (2026-12-10)**: `schedutil` runs the two big clusters (`policy6`, `policy12`) at either 0.88 GHz or the 4.45 GHz top, with almost nothing in between: about 30 min of a 2 h session at the top while the CPU was 96% idle. `power-profiles-daemon` can't help on its own: its only driver is `placeholder`, so Balanced and Power Saver behaved the same. [`config/power/zenbook-cpu-cap`](../config/power/zenbook-cpu-cap) now gives the KDE profile switch real effect:
 
   | Profile | Big clusters | `policy0` |
@@ -30,6 +30,7 @@
 
   - KDE Energy Saving is set to Balanced on AC and Power Saver on battery and low battery (`[Battery][Performance] PowerProfile=power-saver` in `powerdevilrc`).
   - A root service (`zenbook-cpu-cap --watch`) follows profile changes over D-Bus, and a udev rule follows the charger.
+  - Fixed 2026-12-11: the service was `WantedBy=multi-user.target`, but `power-profiles-daemon` orders itself after `multi-user.target`. With our `After=power-profiles-daemon.service` that is a loop, so systemd silently dropped the service at every boot ("Job zenbook-cpu-cap.service/start deleted to break ordering cycle"). Only the charger rule set the caps. It is now `WantedBy=graphical.target`; rerun the script to move it.
   - `/etc/default/zenbook-cpu-cap` overrides the values. Measurement scripts create `/run/zenbook-cpu-cap.pause` to keep it from touching the clocks while they run.
   - Battery draw with the same Chrome tabs open: **8.8 W uncapped → 7.7 W Balanced on battery → 6.8 W Power Saver**.
 - **Per-core power (2026-12-10)**: measured with [`tools/cpu-power-calibrate.sh`](../tools/cpu-power-calibrate.sh), 4 cores loaded per cluster on battery, corrected for the gauge's lag (time constant about 30 s, update every ~15 s):
@@ -59,6 +60,40 @@
   - Still open, kernel side: the Type-C USB hosts (`a600000`, `a800000`; `xhci-hcd.4/5.auto` with usage 0, no active children, root hubs suspended) and their combo PHYs (`fd5000`, `fde000`) stay runtime-active with nothing plugged in. The internal-only USB host `a400000` suspends normally. Reported as [FixItFoundry#19](https://github.com/FixItFoundry/zenbook-a16-linux/issues/19).
     - The display controllers are fine. The Type-C ones (`af54000` DP0, `af5c000` DP1) suspend. `af64000` (HDMI, via `88e1000` and the `parade,ps185hdm` bridge) and `af6c000` (internal eDP panel) are the active ones, as expected. The first report mislabeled these; it was corrected on 2026-12-11.
     - The `DP_EXT_IRQ` lines in `/proc/interrupts` (~300/s) are not DisplayPort: they are `ath12k` Wi-Fi data-path MSIs from `0004:01:00.0`, i.e. ordinary network traffic.
+- **Per-domain power meters (2026-12-12)**: the SoC's power limiter (`qcom-spel` powercap) has energy counters for each power domain. [`tools/spel-meter.sh`](../tools/spel-meter.sh) turns them into average mW per domain (root, read-only). Unlike the battery gauge there is no ~30 s lag, so short A/B tests work. A typical reading, Power Saver, Chrome open, screen at 20%:
+
+  | Domain | Power |
+  |---|---|
+  | `sys` (whole system) | ~5.7 W |
+  | `wlan` (Wi-Fi card) | **2.7–3.1 W** |
+  | `soc` (CPU, GPU, display/video, infrastructure, memory) | 1.0–1.3 W |
+  | CPU clusters `cl0` + `cl1` + `cl2` | ~0.5 W together |
+  | `infra` / `dram` / `igpu` / `mmcx` | 0.45–1.2 / 0.15–0.56 / 0.23 / 0.06 W |
+  | Everything outside `soc` and `wlan` (panel etc.) | ~1.5 W |
+
+- **The Wi-Fi card is the biggest draw (2026-12-12, open)**: the QCC2072 (`0004:01:00.0`) uses 2.2–3.1 W, about half of the whole system at light use.
+
+  | Wi-Fi state | `wlan` domain |
+  |---|---|
+  | Connected, `power_save on` | 3.1 W |
+  | Connected, `power_save off` | 3.1 W |
+  | Radio off (`nmcli radio wifi off`) | 3.0 W |
+  | Driver unloaded, card still powered | 2.2 W |
+
+  - The `power_save` setting makes no difference.
+  - The card and its root port both support PCIe L1.1/L1.2, but they are never enabled for it. With ASPM `powersupersave` the NVMe gets them and the Wi-Fi card does not, so the Linux driver (ath12k) keeps them off.
+  - The Windows driver in the 1.314 package configures L1 substates itself (`pci_configure_L1ss`, `DisableL1ssDuringDownload`), and its INF opts the card into ASPM and D3cold.
+  - A steady trickle of ~40–50 packets/s (Gmail in Chrome) keeps the domain at the top of its range.
+  - Reported with the meter numbers as [FixItFoundry#25](https://github.com/FixItFoundry/zenbook-a16-linux/issues/25).
+  - Tried and failed: the Windows 1.314 Wi-Fi firmware (`WLAN.COL.1.0-01922.1`) packed into `firmware-2.bin`. ath12k loads it but Wi-Fi never comes up, and the `wlan` domain stays at 3 W. **Don't unload and reload `ath12k_wifi7` after a failed firmware start: `modprobe -r` / `modprobe` froze the machine.**
+- **PCIe ASPM `powersupersave` (2026-12-12)**: it lets the NVMe link use L1.1/L1.2. Over 4 alternating 45 s pairs, `soc` dropped from 1094 to 899 mW on average (`infra` 476 → 401 mW), and the system total was lower in all 4 pairs. There were no NVMe or PCIe errors. It is now the default in the power script.
+- **Clock with seconds keeps the GPU busy (2026-12-12)**: with "show seconds" on the Plasma digital clock, plasmashell rendered at the full 60 frames/s even with every window hidden and the panel auto-hidden. That is ~250 GPU and 60 display interrupts/s, plus 1,600–2,600 cross-CPU wakeups/s. With seconds off, an idle desktop has 0 redraws and 0 GPU interrupts, and the wakeups drop to ~300/s. KWin's Show Paint effect showed nothing, because the panel was hidden. Per-process GPU time in `/proc/<pid>/fdinfo` (`drm-engine-gpu`) pointed at plasmashell.
+- **Screen cost (2026-12-12)**: at 10% brightness the screen-on draw equals screen-off within noise, so the panel's fixed cost (electronics plus scanout) is small, and brightness is the lever. The panel only offers 2880×1800 (60/120 Hz). Windows' 1920×1200 is a GPU-scaled mode that KDE 6.3 can't add, and by this measurement it wouldn't save much anyway.
+- **Tried, no gain (2026-12-11/12)**:
+  - **CPU clusters sleeping while awake** (`cluster_cl5` `min-residency-us` 9000 instead of FixItFoundry's 1000 s, `tools/test-boot-setup.sh cluster-idle`). On BIOS 314 there was no freeze in about 20 min, but it drew **0.5 W more** (7.21 vs 6.74 W, same conditions). Clusters were woken early in 58–100% of entries, and the system domain never collapsed because cluster 0 takes all IRQs.
+  - **Panel self refresh** (`msm.psr_enabled=1`): the screen kept cutting out, with `frame done wait timed out` errors and a `driver disabled vblank in self-refresh` warning in `dmesg`. Not usable yet.
+  - **Windows-style CPU QoS split or core parking**: the clusters total ~0.5 W at light use, and energy-aware scheduling already keeps light work on the 6 small cores at ~1 GHz (small cores ~4% busy, big cores <1%).
+  - **Camera relay and speaker services**: ≤0.1 W each.
 - **Boot options**: `clk_ignore_unused pd_ignore_unused` were removed from `/etc/kernel/cmdline` (which the A16 GRUB entries use) and `/etc/default/grub` on 2026-12-10. FixItFoundry dropped them in revision 14 and measured full `s2idle` collapse without them. Keep `s2idle` in `/usr/share/zenbook-a16/glymur-s2idle.conf`.
 
 ---
@@ -186,6 +221,6 @@
   | Dock | 41 | 82 ms | 187 ms | 123 |
   | Laptop's own USB-A port | 120 | 8.0 ms | 8.1 ms | 5 |
 
-  - **Workaround**: plug the receiver into the laptop. The cause is on the laptop side: the Type-C USB controller loses full-speed reports behind the dock hub while the 5 Gb/s side is busy. Not radio: still lags with the receiver on an extension cable. Reported as [FixItFoundry#24](https://github.com/FixItFoundry/zenbook-a16-linux/issues/24), with an untested DWC3 park-mode DTB lead (`tools/test-boot-setup.sh`).
+  - **Workaround**: plug the receiver into the laptop. The cause is on the laptop side: the Type-C USB controller loses full-speed reports behind the dock hub while the 5 Gb/s side is busy. Not radio: still lags with the receiver on an extension cable. Reported as [FixItFoundry#24](https://github.com/FixItFoundry/zenbook-a16-linux/issues/24), with an untested DWC3 park-mode DTB lead. The maintainer asked for an A/B test, SuperSpeed quirk only, on `a600000`: `sudo tools/test-boot-setup.sh parkmode-ss`, reboot, then `sudo tools/parkmode-check.sh` with the receiver on the dock (it checks the GUCTL1 bit and measures the mouse during an Ethernet download).
   - **Side note**: `firmware-realtek` was missing, so the RTL8153 ran without its `rtl8153a-3.fw` patch. Installing it did not change the lag.
 

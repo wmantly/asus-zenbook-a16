@@ -81,6 +81,7 @@ loaded, the hook does nothing and you get the stock levels.
 | **Local LLM speed** (Ollama 5.9 → 22 tok/s; GPU not worth it yet) | [`docs/llm-performance.md`](docs/llm-performance.md) | Done |
 | **Power profiles that work** (CPU clock caps per KDE profile; 8.8 → 6.8 W in the same browsing session) | [`config/power/`](config/power/) | Works |
 | **Speakers sleep when silent in Power Saver** (about 1 W) | [`config/audio/zenbook-speaker-idle`](config/audio/zenbook-speaker-idle) | Works |
+| **Per-domain power meter** (SoC energy counters: CPU clusters, GPU, memory, Wi-Fi...) | [`tools/spel-meter.sh`](tools/spel-meter.sh) | Works; showed Wi-Fi is half the battery draw ([#25](https://github.com/FixItFoundry/zenbook-a16-linux/issues/25)) |
 | **Boot look**: Breeze GRUB and splash, short entry names | [`config/boot/boot-look.sh`](config/boot/boot-look.sh) | Works |
 | Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain now about 0.4 W (was 2 W) |
 
@@ -95,7 +96,7 @@ loaded, the hook does nothing and you get the stock levels.
 | [`config/audio/`](config/audio/) | The live audio setup: graph (`90-tuning.conf`), host config, WirePlumber rule, systemd unit, amp hook, installer |
 | [`config/audio/variants/`](config/audio/variants/) | Every A/B variant and revert point (see [its README](config/audio/variants/README.md)) |
 | [`kmod/wsa-unlimit/`](kmod/wsa-unlimit/) | Amp-cap kernel module, udev rule, install/uninstall |
-| [`tools/`](tools/) | Variant generators and a silent null-sink measurement harness |
+| [`tools/`](tools/) | Variant generators, a silent null-sink measurement harness, power meters and test-boot helpers |
 | [`docs/dolby-dax3-port.md`](docs/dolby-dax3-port.md) | **The main write-up**: Windows source, the 1/16 dB units finding, every stage and table, measurements, listening log |
 | [`docs/pipewire-tuning.md`](docs/pipewire-tuning.md) | Operating it: file layout, A/B procedure, verification, gotchas |
 | [`docs/sp-vi-speaker-protection.md`](docs/sp-vi-speaker-protection.md) | Speaker protection (SP/SP_VI): upstream patch series status, what a port needs |

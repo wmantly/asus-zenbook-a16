@@ -1,6 +1,6 @@
 # Waiting on: open threads, where to check, how to read the answers
 
-Last updated: 2026-12-12. This is the hand-off list for anyone (or any new Claude session)
+Last updated: 2026-12-12 (evening). This is the hand-off list for anyone (or any new Claude session)
 picking up the Zenbook A16 work. For each thread it says what we reported, what we're
 waiting for, how to check, and what to do when something lands.
 
@@ -47,52 +47,35 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
 
 ## Waiting on us
 
-### FixItFoundry#24: mouse lag through USB-C docks (A/B test requested)
-- **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/24
-- **Reported:** a Logi Bolt receiver on a USB-C dock gets 41 reports/s with 82 ms p95
-  gaps while the dock's USB 3 Ethernet is busy. On the laptop's own USB-A port it gets
-  120 reports/s with 8 ms gaps. Same with two different docks; not radio.
-- **The maintainer asked (2026-12-11):** they're building pkg17 and want an A/B test of
-  `snps,parkmode-disable-ss-quirk` on `usb@a600000` (Type-C port 0), without PSR, before
-  putting it in the DTB. They also want the GUCTL1 bit 17 check, Hz/p99/max gap and
-  Ethernet throughput, and confirmation that the lag returns on the normal boot. If SS
-  doesn't help, try HS, or capture `usbmon` and xHCI trace events.
-- **How to run it:** needs the dock, with the receiver plugged into the dock, and the
-  dock on the port served by `a600000` (bus 3/4 in `lsusb -t`).
-  1. `sudo tools/test-boot-setup.sh parkmode-ss`, then reboot. The test boot is one-time.
-  2. `sudo tools/parkmode-check.sh`. Move the mouse in circles while it downloads.
-  3. Reboot normally, then run `sudo tools/parkmode-check.sh` again for the stock numbers.
-  4. If no change, repeat with `parkmode-hs`.
-  5. Post both outputs on #24.
-- **Reading the result:** GUCTL1 bit 17 = 1 confirms the quirk is active. A fix shows
-  ~120 reports/s and a p99 under ~10 ms on the dock.
-
-### FixItFoundry#19: Type-C USB controllers stay awake (question for us)
-- **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/19
-- **Reported:** `a600000`/`a800000` (Type-C USB hosts) and their combo PHYs stay
-  runtime-active with nothing plugged in.
-- **The maintainer answered (2026-12-11):**
-  - The PHYs (`fd5000`, `fde000`) staying active is **intentional** in pkg16 (patch 0227;
-    suspending them broke cold-boot `dwc3` reset and display bring-up). Accept that.
-  - The hosts suspend fine on their machine. They asked: do ours suspend after a fresh cold
-    boot, before plugging anything in, and is `90-asus-zenbook-a16-power.rules` active? If
-    not, send `power/autosuspend_delay_ms`, `power/runtime_error`, and
-    `dmesg | grep -iE 'a600000|a800000|xhci|dwc3'`.
-- **What we know (2026-12-12):** the rules file is installed. After a cold boot,
-  `a800000` suspends. `a600000` / `xhci-hcd.4.auto` stays active (usage 0, root hubs
-  suspended, `autosuspend_delay_ms` 200, no runtime error), possibly after something was
-  plugged into port 0 earlier in that boot.
-- **To answer:**
-  1. Cold boot with nothing plugged into USB-C, then read
-     `/sys/devices/platform/soc@0/a600000.usb/power/runtime_status` (and `a800000`) before
-     plugging anything in.
-  2. Plug in the charger or dock and unplug it, then read them again.
-  3. Add `sudo dmesg | grep -iE 'a600000|a800000|xhci|dwc3'`.
-  4. Reply on #19.
+Nothing right now (2026-12-12). Offers still open if the maintainer takes them up:
+- **#24:** an equal-load stock vs `parkmode-hs` repeat (`sudo RATE=30M tools/parkmode-check.sh`
+  on each boot, dock hotplugged after login so the NIC is at 5000M), or a `usbmon` +
+  `xhci-hcd` trace during a stall.
+- **#19:** reboot trials for the port0 first-plug failure (dock unplugged at boot, plug in
+  after login, note OK/dead), port1 comparison of the address-error glitch, full
+  `tools/usb-c-state.sh` snapshots (in `~/asus/usbc-*.txt`).
 
 ---
 
 ## Waiting on others
+
+### FixItFoundry#24: mouse lag through USB-C docks (A/B done, 2026-12-12)
+- **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/24
+- **Posted results:** with the dock NIC at 5 Gb/s, stock 50 reports/s (p99 225 ms), SS
+  park-mode quirk the same, HS quirk 93/s (p99 53 ms). With the NIC fallen back to USB 2,
+  ~128/s (p99 15 ms) on any boot: the lag needs SuperSpeed traffic on the same controller.
+- **Waiting for:** the maintainer's decision for pkg17 (HS quirk? deeper xHCI fix?).
+- **Gotchas for tests:** bus numbers of `a600000` change between boots (3/4 or 5/6; the
+  scripts find it by controller); plugging the dock in at boot puts the NIC on USB 2.
+
+### FixItFoundry#19: Type-C USB (answered; new hotplug bug reported, 2026-12-12)
+- **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/19
+- **Posted:** both hosts suspend after a cold boot (the earlier "active" was after use).
+  New: port0 sometimes never attaches USB on the first plug of a boot (DP works, only
+  `dwc3-qcom a600000.usb: port-1 HS-PHY not in L2`); every port0 plug shows a failed first
+  SuperSpeed address and one NIC drop + hub reset ~1.3 s later.
+- **Workaround if port0 USB is dead:** unplug and replug (worked on one boot), else reboot;
+  or use the other USB-C port.
 
 ### FixItFoundry#25: battery floor (our Wi-Fi claim was wrong)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/25

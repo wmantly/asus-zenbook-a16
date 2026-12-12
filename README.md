@@ -81,7 +81,7 @@ loaded, the hook does nothing and you get the stock levels.
 | **Local LLM speed** (Ollama 5.9 → 22 tok/s; GPU not worth it yet) | [`docs/llm-performance.md`](docs/llm-performance.md) | Done |
 | **Power profiles that work** (CPU clock caps per KDE profile; 8.8 → 6.8 W in the same browsing session) | [`config/power/`](config/power/) | Works |
 | **Speakers sleep when silent in Power Saver** (about 1 W) | [`config/audio/zenbook-speaker-idle`](config/audio/zenbook-speaker-idle) | Works |
-| **Per-domain power meter** (SoC energy counters: CPU clusters, GPU, memory, Wi-Fi...) | [`tools/spel-meter.sh`](tools/spel-meter.sh) | Works; showed Wi-Fi is half the battery draw ([#25](https://github.com/FixItFoundry/zenbook-a16-linux/issues/25)) |
+| **Per-domain power meter** (SoC energy counters: CPU clusters, GPU, memory, OLED panel...) | [`tools/spel-meter.sh`](tools/spel-meter.sh) | Works; showed the OLED panel is the biggest draw (the meter labelled `wlan` is the panel) |
 | **Boot look**: Breeze GRUB and splash, short entry names | [`config/boot/boot-look.sh`](config/boot/boot-look.sh) | Works |
 | Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain now about 0.4 W (was 2 W) |
 

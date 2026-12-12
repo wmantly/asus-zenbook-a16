@@ -60,32 +60,30 @@
   - Still open, kernel side: the Type-C USB hosts (`a600000`, `a800000`; `xhci-hcd.4/5.auto` with usage 0, no active children, root hubs suspended) and their combo PHYs (`fd5000`, `fde000`) stay runtime-active with nothing plugged in. The internal-only USB host `a400000` suspends normally. Reported as [FixItFoundry#19](https://github.com/FixItFoundry/zenbook-a16-linux/issues/19).
     - The display controllers are fine. The Type-C ones (`af54000` DP0, `af5c000` DP1) suspend. `af64000` (HDMI, via `88e1000` and the `parade,ps185hdm` bridge) and `af6c000` (internal eDP panel) are the active ones, as expected. The first report mislabeled these; it was corrected on 2026-12-11.
     - The `DP_EXT_IRQ` lines in `/proc/interrupts` (~300/s) are not DisplayPort: they are `ath12k` Wi-Fi data-path MSIs from `0004:01:00.0`, i.e. ordinary network traffic.
-- **Per-domain power meters (2026-12-12)**: the SoC's power limiter (`qcom-spel` powercap) has energy counters for each power domain. [`tools/spel-meter.sh`](../tools/spel-meter.sh) turns them into average mW per domain (root, read-only). Unlike the battery gauge there is no ~30 s lag, so short A/B tests work. A typical reading, Power Saver, Chrome open, screen at 20%:
+- **Per-domain power meters (2026-12-12)**: the SoC's power limiter (`qcom-spel` powercap) has energy counters for each power domain. [`tools/spel-meter.sh`](../tools/spel-meter.sh) turns them into average mW per domain (root, read-only). Unlike the battery gauge there is no ~30 s lag, so short A/B tests work. A typical reading, Power Saver, Chrome open, dark desktop, screen at 20%:
 
   | Domain | Power |
   |---|---|
-  | `sys` (whole system) | ~5.7 W |
-  | `wlan` (Wi-Fi card) | **2.7–3.1 W** |
-  | `soc` (CPU, GPU, display/video, infrastructure, memory) | 1.0–1.3 W |
+  | `sys` (whole system) | ~5.4 W |
+  | `wlan` label, **really the OLED panel rail** (see below) | **2.4–2.8 W** |
+  | `soc` (CPU, GPU, display/video, infrastructure, memory) | 0.9–1.3 W |
   | CPU clusters `cl0` + `cl1` + `cl2` | ~0.5 W together |
-  | `infra` / `dram` / `igpu` / `mmcx` | 0.45–1.2 / 0.15–0.56 / 0.23 / 0.06 W |
-  | Everything outside `soc` and `wlan` (panel etc.) | ~1.5 W |
+  | `infra` / `dram` / `igpu` / `mmcx` | 0.45–0.52 / 0.19–0.23 / 0.22 / 0.06 W |
 
-- **The Wi-Fi card is the biggest draw (2026-12-12, open)**: the QCC2072 (`0004:01:00.0`) uses 2.2–3.1 W, about half of the whole system at light use.
+- **The meter labelled `wlan` is the screen, not Wi-Fi (corrected 2026-12-12)**: the driver gives offset `0x4c` Qualcomm's generic name "wlan", and the DT says nothing about which rail it is. FixItFoundry pointed out that it tracks brightness; [`tools/spel-brightness-ab.sh`](../tools/spel-brightness-ab.sh) confirmed it here (on battery, brightness held through KDE, 3 pairs each):
 
-  | Wi-Fi state | `wlan` domain |
-  |---|---|
-  | Connected, `power_save on` | 3.1 W |
-  | Connected, `power_save off` | 3.1 W |
-  | Radio off (`nmcli radio wifi off`) | 3.0 W |
-  | Driver unloaded, card still powered | 2.2 W |
+  | Screen | `wlan` | `sys` | `soc` |
+  |---|---|---|---|
+  | Dark desktop, 20% | 2.4–2.8 W | 4.9–5.4 W | 0.9–1.2 W |
+  | Dark desktop, 100% | 2.7–2.8 W | 5.5–5.6 W | 1.2 W |
+  | White page, 20% | 4.1 W | 6.7–7.8 W | 1.2–1.8 W |
+  | White page, 100% | **11.3 W** | **13.9 W** | 1.2 W |
 
-  - The `power_save` setting makes no difference.
-  - The card and its root port both support PCIe L1.1/L1.2, but they are never enabled for it. With ASPM `powersupersave` the NVMe gets them and the Wi-Fi card does not, so the Linux driver (ath12k) keeps them off.
-  - The Windows driver in the 1.314 package configures L1 substates itself (`pci_configure_L1ss`, `DisableL1ssDuringDownload`), and its INF opts the card into ASPM and D3cold.
-  - A steady trickle of ~40–50 packets/s (Gmail in Chrome) keeps the domain at the top of its range.
-  - Reported with the meter numbers as [FixItFoundry#25](https://github.com/FixItFoundry/zenbook-a16-linux/issues/25).
-  - Tried and failed: the Windows 1.314 Wi-Fi firmware (`WLAN.COL.1.0-01922.1`) packed into `firmware-2.bin`. ath12k loads it but Wi-Fi never comes up, and the `wlan` domain stays at 3 W. **Don't unload and reload `ath12k_wifi7` after a failed firmware start: `modprobe -r` / `modprobe` froze the machine.**
+  - So the OLED panel is the biggest consumer: about half the system on a dark desktop at 20%, and most of it on bright content. On an OLED only lit pixels cost power, so **dark themes and dark pages save more than anything else found so far** (a white page costs ~1.5 W more than a dark desktop at 20%; at 100% brightness the gap is ~8 W).
+  - **Retracted:** "the Wi-Fi card draws 2.2–3.1 W" ([FixItFoundry#25](https://github.com/FixItFoundry/zenbook-a16-linux/issues/25)). That was this panel rail. Wi-Fi radio on/off/power-save barely moved it (3.1 / 3.0 / 3.1 W), which fits. The 0.9 W drop with the driver unloaded was an uncontrolled run (screen content may have changed). No meter covers the Wi-Fi card on its own.
+  - **Also retracted:** "L1.1/L1.2 are never enabled for the Wi-Fi link". With `powersupersave` set at boot (as the power script does), both `0004:00:00.0` and `0004:01:00.0` have all four L1SS bits and LTR enabled. Our earlier test booted with `powersave` (which clears them) and switched policy at runtime.
+  - Charging confuses this meter: on AC while charging it read 9–10 W and fell with the charge rate, so measure on battery.
+  - Tried and failed: the Windows 1.314 Wi-Fi firmware (`WLAN.COL.1.0-01922.1`) packed into `firmware-2.bin`. ath12k loads it but Wi-Fi never comes up. **Don't unload and reload `ath12k_wifi7` after a failed firmware start: `modprobe -r` / `modprobe` froze the machine** (FixItFoundry: an ath12k error-path bug, fixed in 7.4 RC).
 - **PCIe ASPM `powersupersave` (2026-12-12)**: it lets the NVMe link use L1.1/L1.2. Over 4 alternating 45 s pairs, `soc` dropped from 1094 to 899 mW on average (`infra` 476 → 401 mW), and the system total was lower in all 4 pairs. There were no NVMe or PCIe errors. It is now the default in the power script.
 - **Clock with seconds keeps the GPU busy (2026-12-12)**: with "show seconds" on the Plasma digital clock, plasmashell rendered at the full 60 frames/s even with every window hidden and the panel auto-hidden. That is ~250 GPU and 60 display interrupts/s, plus 1,600–2,600 cross-CPU wakeups/s. With seconds off, an idle desktop has 0 redraws and 0 GPU interrupts, and the wakeups drop to ~300/s. KWin's Show Paint effect showed nothing, because the panel was hidden. Per-process GPU time in `/proc/<pid>/fdinfo` (`drm-engine-gpu`) pointed at plasmashell.
 - **Screen cost (2026-12-12)**: at 10% brightness the screen-on draw equals screen-off within noise, so the panel's fixed cost (electronics plus scanout) is small, and brightness is the lever. The panel only offers 2880×1800 (60/120 Hz). Windows' 1920×1200 is a GPU-scaled mode that KDE 6.3 can't add, and by this measurement it wouldn't save much anyway.

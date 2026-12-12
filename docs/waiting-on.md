@@ -33,7 +33,8 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
   **pkg16** (`7.3.6-ZenbookA16-20261209-final1-a16pkg16+`).
 - **OS:** Debian 13, KDE Plasma 6.3 Wayland.
 - **Battery goal:** at least 10 h of light use, so 7 W or less on average. Light use
-  measured 4.4–5.7 W on 2026-12-12, and the Wi-Fi card is about half of that.
+  measured 4.9–5.7 W on 2026-12-12, and the OLED panel is about half of that
+  (the SPEL meter labelled `wlan` is the panel rail, not Wi-Fi).
 - **Root commands:** the owner runs them in their own terminal (sudo needs a TTY). Scripts
   that need root are written so they can be run with one `sudo` line.
 - **Kernel provider:** FixItFoundry (https://github.com/FixItFoundry/zenbook-a16-linux)
@@ -93,18 +94,20 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
 
 ## Waiting on others
 
-### FixItFoundry#25: Wi-Fi card draws 2.2–3.1 W (the biggest battery item)
+### FixItFoundry#25: battery floor (our Wi-Fi claim was wrong)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/25
-- **Reported:** the SoC meters show the `wlan` domain at 2.7–3.1 W connected, 3.0 W with
-  the radio off, and 2.2 W with the driver unloaded. `iw power_save` on/off makes no
-  difference. The card (QCC2072, `0004:01:00.0`) and its root port both support PCIe
-  L1.1/L1.2, but they're never enabled. With ASPM `powersupersave` the NVMe gets them and
-  the Wi-Fi card doesn't, so ath12k holds them off. The Windows driver configures L1SS
-  itself and opts into D3cold.
-- **Waiting for:** a kernel patch (ath12k L1SS / idle handling) or newer firmware.
-- **When something lands:** measure with `sudo tools/spel-meter.sh 60 "label"` and compare
-  the `wlan` line (2.2–3.1 W today). Check `link/l1_2_aspm` under
-  `/sys/bus/pci/devices/0004:01:00.0/`. A real fix should bring `wlan` well under 1 W.
+- **Reported:** the SPEL `wlan` meter at 2.2–3.1 W and Wi-Fi L1.1/L1.2 never enabled.
+- **Corrected (2026-12-12), after the maintainer's reply:** `wlan` (offset `0x4c`) is the
+  OLED panel rail. It follows brightness and white/dark content (4.1 → 11.3 W on a white
+  page going from 20% to 100%; Wi-Fi state barely moves it). With `powersupersave` set at
+  boot, the Wi-Fi link does have L1.1/L1.2 and LTR. The earlier test had booted on
+  `powersave`. Details: `issues-and-fixes.md`, section 1.
+- **Waiting for:** the maintainer's take on the correction. Still open on their side: why
+  a runtime switch to `powersupersave` enabled L1SS on the NVMe but not the Wi-Fi link,
+  and a `default`-policy boot report they asked for (`sudo tools/pcie-l1ss-report.sh`;
+  it needs a boot without our `tmpfiles.d` ASPM line).
+- **Battery levers this leaves:** screen brightness and dark content. Re-measure with
+  `tools/spel-brightness-ab.sh` if a kernel brings panel power features (PSR etc.).
 
 ### Newer Wi-Fi firmware for QCC2072
 - **Where:** linux-firmware, `ath12k/QCC2072/hw1.0/` (the checker script lists the last
@@ -113,7 +116,8 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
   newest upstream. Windows BSP 1.314 has `WLAN.COL.1.0-01922.1`, but it **does not work
   with ath12k** (tried 2026-12-12: no Wi-Fi, same power).
 - **When a new version appears:** install it via the normal package, reboot (no driver
-  reload), check `sudo dmesg | grep fw_build_id`, and measure `wlan` as above.
+  reload) and check `sudo dmesg | grep fw_build_id`. (There is no Wi-Fi-only power meter;
+  `wlan` in spel-meter is the panel.)
 
 ### pkg17 kernel from FixItFoundry
 - **Where:** the FixItFoundry repo's commits and releases (checker script).
@@ -192,4 +196,5 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
   this: fix the platform, not the apps.
 - **Lower resolution.** No non-native modes exist, and the screen's fixed cost is small.
 - **ASPM `powersupersave`.** Now the default (~0.2 W via NVMe L1.1/L1.2).
+- **"Wi-Fi draws 3 W".** Wrong: the `wlan` meter is the OLED panel (2026-12-12).
 - **Clock with seconds in Plasma.** Turned off; it kept plasmashell drawing at 60 fps.

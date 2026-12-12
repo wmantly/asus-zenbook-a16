@@ -101,6 +101,7 @@ loaded, the hook does nothing and you get the stock levels.
 | [`docs/pipewire-tuning.md`](docs/pipewire-tuning.md) | Operating it: file layout, A/B procedure, verification, gotchas |
 | [`docs/sp-vi-speaker-protection.md`](docs/sp-vi-speaker-protection.md) | Speaker protection (SP/SP_VI): upstream patch series status, what a port needs |
 | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Log of every fix: power, display, audio, webcam, GPU, sleep, GRUB, kernel, LEDs, LLM |
+| [`docs/waiting-on.md`](docs/waiting-on.md) | **Open threads**: what we reported upstream, what we're waiting for, how to check (`tools/check-updates.sh`) and what to do when it lands |
 | [`config/camera/`](config/camera/) | Webcam relay, libcamera 0.7 tuning, privacy switch, installer ([README](config/camera/README.md)) |
 | [`config/leds/`](config/leds/) | Mic-mute key LED service |
 | [`config/power/`](config/power/) | Power optimizations, including CPU clock caps per power profile |

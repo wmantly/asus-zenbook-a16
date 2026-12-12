@@ -74,8 +74,9 @@ Nothing right now (2026-12-12). Offers still open if the maintainer takes them u
   New: port0 sometimes never attaches USB on the first plug of a boot (DP works, only
   `dwc3-qcom a600000.usb: port-1 HS-PHY not in L2`); every port0 plug shows a failed first
   SuperSpeed address and one NIC drop + hub reset ~1.3 s later.
-- **Workaround if port0 USB is dead:** unplug and replug (worked on one boot), else reboot;
-  or use the other USB-C port.
+- **Workaround in place (2026-12-12):** the power script keeps port0's controller awake
+  (~55 mW), so the first plug works. Waiting for: a proper wake on first plug in pkg17+;
+  then drop `91-zenbook-a16-typec0-awake.rules`.
 
 ### Qualcomm's own kernel staging (qualcomm-linux/kernel-topics)
 - **Where:** https://github.com/qualcomm-linux/kernel-topics. Branches `early/hwe/glymur`,
@@ -100,10 +101,10 @@ Nothing right now (2026-12-12). Offers still open if the maintainer takes them u
   0x04, babble timer active). Still: port0 first plug after boot dead, failed first SS
   address 6/6 + NIC bounce 5/6, mouse lag 52 reports/s p99 240 ms at 252 Mbit/s. Not worth
   carrying for us; `cabf647` (built-in dwc3-qcom) untested.
-- **Current theory for the first-plug failure:** port0 already reports data role "host"
+- **Confirmed cause of the first-plug failure:** port0 already reports data role "host"
   from boot, so the first plug brings no role change to wake the runtime-suspended
-  controller, and connect-wake from the suspended PHY doesn't fire. Test: keep
-  `a600000.usb` + its `xhci-hcd.*` at `power/control=on` before the first plug.
+  controller, and connect-wake from the suspended PHY doesn't fire. Keeping
+  `a600000.usb` + its `xhci-hcd.*` at `power/control=on` fixes it (now in the power script).
 
 ### FixItFoundry#25: battery floor (our Wi-Fi claim was wrong)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/25

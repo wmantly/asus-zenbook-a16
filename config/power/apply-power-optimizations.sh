@@ -17,6 +17,7 @@ SYSCTL_CONF="/etc/sysctl.d/99-zenbook-a16-power.conf"
 NM_CONF="/etc/NetworkManager/conf.d/99-wifi-powersave-on.conf"
 CAP_BIN="/usr/local/sbin/zenbook-cpu-cap"
 CAP_RULES="/etc/udev/rules.d/91-zenbook-a16-cpu-cap.rules"
+USBC_RULES="/etc/udev/rules.d/91-zenbook-a16-typec0-awake.rules"
 CAP_UNIT="/etc/systemd/system/zenbook-cpu-cap.service"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -24,7 +25,7 @@ if [[ "${1:-}" == "--revert" ]]; then
   echo "Reverting Zenbook A16 power optimizations..."
   systemctl disable zenbook-cpu-cap.service 2>/dev/null || true
   [[ -x "$CAP_BIN" ]] && "$CAP_BIN" full
-  rm -f "$TMPFILES_CONF" "$UDEV_RULES" "$SYSCTL_CONF" "$NM_CONF" "$CAP_BIN" "$CAP_RULES" "$CAP_UNIT"
+  rm -f "$TMPFILES_CONF" "$UDEV_RULES" "$SYSCTL_CONF" "$NM_CONF" "$CAP_BIN" "$CAP_RULES" "$CAP_UNIT" "$USBC_RULES"
   systemctl daemon-reload
   udevadm control --reload-rules
   sysctl --system >/dev/null
@@ -98,10 +99,21 @@ systemctl daemon-reload
 systemctl reenable zenbook-cpu-cap.service
 systemctl restart zenbook-cpu-cap.service
 
+# Type-C port0 USB (a600000) stays runtime-active. Runtime-suspended, it misses the first
+# hotplug of a boot: DP alt mode comes up but USB never attaches ("dwc3-qcom a600000.usb:
+# port-1 HS-PHY not in L2"), because the port already reports data role "host" from boot,
+# so there is no role change to wake it. Kept awake, the first plug works.
+# Measured cost ~55 mW (2 SPEL A/B pairs). FixItFoundry#19.
+cat > "$USBC_RULES" <<'EOF'
+ACTION!="remove", SUBSYSTEM=="platform", KERNEL=="a600000.usb", ATTR{power/control}="on"
+ACTION!="remove", SUBSYSTEM=="platform", KERNEL=="xhci-hcd.*", KERNELS=="a600000.usb", ATTR{power/control}="on"
+EOF
+
 echo "=== Applying settings now ==="
 systemd-tmpfiles --create "$TMPFILES_CONF"
 udevadm control --reload-rules
 udevadm trigger --subsystem-match=pci --action=change
+udevadm trigger --subsystem-match=platform --action=change --sysname-match=a600000.usb --sysname-match="xhci-hcd.*"
 sysctl -p "$SYSCTL_CONF" >/dev/null
 systemctl reload NetworkManager 2>/dev/null || true
 iw dev wlP4p1s0 set power_save on 2>/dev/null || true

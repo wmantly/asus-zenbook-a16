@@ -77,6 +77,26 @@ Nothing right now (2026-12-12). Offers still open if the maintainer takes them u
 - **Workaround if port0 USB is dead:** unplug and replug (worked on one boot), else reboot;
   or use the other USB-C port.
 
+### Qualcomm's own kernel staging (qualcomm-linux/kernel-topics)
+- **Where:** https://github.com/qualcomm-linux/kernel-topics. Branches `early/hwe/glymur`,
+  `tech/all/dt/glymur`, `tech/bus/usb/all`, `tech/mm/drm`, `tech/net/ath`, `tech/pm/power`.
+  Mostly `FROMLIST:` patches (posted upstream, not yet merged), which FixItFoundry can
+  carry before mainline. `tools/check-updates.sh` lists new matching commits.
+- **Leads found 2026-12-12, none in pkg16 (checked against its `patches/stable/series`):**
+  - `c13c73b` eusb2-repeater: reset the repeater and program host CM.Lx at init. A device
+    attached across boot never re-enumerates, and a too-short RPTR_OK poll can fail init.
+    Port0's USB 2 PHY (`fd3000`) goes through an SMB2370 repeater (`pmic@9`), so this fits
+    #19 (dead first plug, `HS-PHY not in L2`).
+  - `2214e0e` eusb2-repeater: babble timer on SMB2370 Barrington V2. Without it, LS/FS
+    devices behind it can lose the link (e.g. glitches when a charger is attached) and the
+    port never recovers until replug. Fits #19, maybe #24 (full-speed receiver).
+  - `30cbd55` qmp-combo: tune Glymur USB3 PLL bias (`CMN_IETRIM` 0x20 -> 0x0a) and PCS
+    power state. Fits the failed first SuperSpeed address on every port0 plug.
+  - `cabf647` (early/hwe/glymur) dwc3-qcom: reset the xHCI on resume on Glymur
+    (devices lost after s2idle). `23c9537`: USB2 controller clock 120 -> 60 MHz.
+- **When FixItFoundry carries them (check pkg17 notes):** rerun
+  `tools/usb-c-plug-trial.sh` (first plug after boot) and `tools/parkmode-check.sh`.
+
 ### FixItFoundry#25: battery floor (our Wi-Fi claim was wrong)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/25
 - **Reported:** the SPEL `wlan` meter at 2.2–3.1 W and Wi-Fi L1.1/L1.2 never enabled.

@@ -26,6 +26,15 @@ echo; echo "== FixItFoundry releases and commits since $since"
 gh release list -R $FIF --limit 3 2>&1 | sed 's/^/  /'
 gh api "repos/$FIF/commits?since=${since}T00:00:00Z&per_page=30" --jq '.[] | "  \(.sha[:7]) \(.commit.committer.date[:10]) \(.commit.message | split("\n")[0][:100])"' 2>&1
 
+echo; echo "== Qualcomm kernel-topics (qualcomm-linux/kernel-topics: Qualcomm's staging for qcom-next), since $since"
+echo "   (keyword filter: glymur, USB/dwc3/eusb2/qmp, msm DP/MST/PSR/eDP, ath12k/QCC2072, idle/power, spel)"
+QT=qualcomm-linux/kernel-topics
+for b in early/hwe/glymur tech/all/dt/glymur tech/bus/usb/all tech/mm/drm tech/net/ath tech/pm/power; do
+  gh api "repos/$QT/commits?sha=$b&since=${since}T00:00:00Z&per_page=50" --jq '.[] | "\(.sha[:7]) \(.commit.committer.date[:10]) \(.commit.message | split("\n")[0][:110])"' 2>/dev/null \
+    | grep -iE 'glymur|x2e|dwc3|eusb2|repeater|qmp|xhci|usb|msm/dp|mst|psr|edp|panel|ath12k|qcc2072|wcn7850|idle|cpuidle|pmdomain|rpmh|spel|powercap' \
+    | sed "s|^|  [$b] |"
+done
+
 echo; echo "== lsp-plugins#689"
 gh issue view 689 -R lsp-plugins/lsp-plugins --json state,updatedAt,comments --jq \
   '"  \(.state) upd \(.updatedAt[:10]), \(.comments|length) comments",

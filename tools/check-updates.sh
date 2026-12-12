@@ -27,7 +27,9 @@ gh release list -R $FIF --limit 3 2>&1 | sed 's/^/  /'
 gh api "repos/$FIF/commits?since=${since}T00:00:00Z&per_page=30" --jq '.[] | "  \(.sha[:7]) \(.commit.committer.date[:10]) \(.commit.message | split("\n")[0][:100])"' 2>&1
 
 echo; echo "== lsp-plugins#689"
-gh issue view 689 -R lsp-plugins/lsp-plugins --json state,updatedAt,comments --jq '"  \(.state) upd \(.updatedAt[:10]), \(.comments|length) comments"' 2>&1
+gh issue view 689 -R lsp-plugins/lsp-plugins --json state,updatedAt,comments --jq \
+  '"  \(.state) upd \(.updatedAt[:10]), \(.comments|length) comments",
+   (.comments[] | select(.createdAt[:10] >= "'"$since"'") | "    \(.createdAt[:10]) \(.author.login): \(.body | gsub("\n";" ") | .[:300])")' 2>&1
 
 echo; echo "== linux-firmware: ath12k/QCC2072 (our Wi-Fi card), last 3 changes"
 curl -s --max-time 20 'https://gitlab.com/api/v4/projects/kernel-firmware%2Flinux-firmware/repository/commits?path=ath12k/QCC2072&per_page=3' \

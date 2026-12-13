@@ -1,0 +1,28 @@
+# idle-state A/B: idle-states, 7.3.6-ZenbookA16-20261209-final1-a16pkg16+, 2026-12-13 12:09:48
+# NOTE: labelled "idle-states" when run, but the test entry had not booted: this is a normal boot (see the DT states below).
+# DT states:
+#   cluster-sleep-0    param=0x01000054 min-residency=1000000000 us
+#   domain-sleep-0     param=0x0200c354 min-residency=10150 us
+== 2026-12-13 12:20:18 idle-states  (600s, Discharging, profile power-saver, battery 4456 mW)
+  sys      4674 mW
+  soc      1035 mW
+  cl0        66 mW
+  cl1       126 mW
+  cl2       116 mW
+  igpu      210 mW
+  dgpu        0 mW
+  nsp         0 mW
+  mmcx       57 mW
+  infra     458 mW
+  dram      155 mW
+  mdm         0 mW
+  wlan     2449 mW
+  usb1        0 mW
+  usb2        0 mW
+  usb3        0 mW
+
+domain                       state    entries  rejected     early  early% residency%
+power-domain-cpu-cluster0    S0             0         0         0      0%         0%
+power-domain-cpu-cluster1    S0             0         0         0      0%         0%
+power-domain-cpu-cluster2    S0             0         0         0      0%         0%
+power-domain-system          S0             0         0         0      0%         0%

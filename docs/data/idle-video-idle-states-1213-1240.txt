@@ -1,0 +1,33 @@
+# idle-state A/B: video-idle-states, 7.3.6-ZenbookA16-20261209-final1-a16pkg16+, 2026-12-13 12:40:39
+# DT states:
+#   cluster-sleep-0    param=0x01000054 min-residency=9000 us
+#   cluster-sleep-cl4  param=0x01000044 min-residency=2500 us
+#   domain-sleep-0     param=0x0200c354 min-residency=1000000000 us
+#   domain-sleep-ss1   param=0x02000154 min-residency=7500 us
+== 2026-12-13 12:51:09 video-idle-states  (600s, Discharging, profile power-saver, battery 4541 mW)
+  sys      4922 mW
+  soc      1002 mW
+  cl0        93 mW
+  cl1       144 mW
+  cl2        97 mW
+  igpu      195 mW
+  dgpu        0 mW
+  nsp         0 mW
+  mmcx       59 mW
+  infra     412 mW
+  dram      259 mW
+  mdm         0 mW
+  wlan     2697 mW
+  usb1        0 mW
+  usb2        0 mW
+  usb3        0 mW
+
+domain                       state    entries  rejected     early  early% residency%
+power-domain-cpu-cluster0    S0         31512       349     26107     82%         7%
+power-domain-cpu-cluster0    S1         12485       331     12815    102%         6%
+power-domain-cpu-cluster1    S0         32647        29      2038      6%        40%
+power-domain-cpu-cluster1    S1          2577         0       313     12%         4%
+power-domain-cpu-cluster2    S0          5764         3      3051     52%         2%
+power-domain-cpu-cluster2    S1         51880        19     47711     91%        36%
+power-domain-system          S0             2         0         2    100%         0%
+power-domain-system          S1             0         0         0      0%         0%

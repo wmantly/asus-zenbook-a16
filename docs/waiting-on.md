@@ -47,13 +47,7 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
 
 ## Waiting on us
 
-- **Idle-states test boot (2026-12-13).** The light cluster state CL4 and the system state SS1
-  that Windows uses, from zenbook-a16-dkms device-tree patch 0018 (see below). Measure a normal
-  boot, then `sudo tools/test-boot-setup.sh idle-states`, reboot, measure again; each with
-  `sudo tools/idle-state-ab.sh 10 <label>` (on battery, idle desktop, same brightness).
-  Results go in `~/asus/idle-*.txt`.
-
-Offers still open if the maintainer takes them up:
+Nothing open (2026-12-13). Offers still open if the maintainer takes them up:
 - **#24:** an equal-load stock vs `parkmode-hs` repeat (`sudo RATE=30M tools/parkmode-check.sh`
   on each boot, dock hotplugged after login so the NIC is at 5000M), or a `usbmon` +
   `xhci-hcd` trace during a stall.
@@ -118,8 +112,8 @@ rafi67000/zenbook-a16-dkms is a copy of another A16 bring-up project for Ubuntu'
 (the author deleted their account). FixItFoundry#26 asks whether FixItFoundry will adopt it.
 Its `docs/battery-life.md`, `docs/upstreaming.md` and the patches are the useful parts.
 Compared with pkg16 on 2026-12-13:
-- **Idle states (DT 0018): being tested here** (`test-boot-setup.sh idle-states`). pkg16 gives
-  the clusters only CL5 and keeps it unused (1000 s); our CL5 test cost +0.5 W from early wakes.
+- **Idle states (DT 0018): tested 2026-12-13, not adopted.** Works (CL4/SS1 accepted, no
+  freeze), saved maybe 70 mW with video, within noise. Details in issues-and-fixes.md.
 - **EAS: already active on pkg16.** An energy model for all 3 clusters (from `scmi-cpufreq`'s
   firmware powers), capacities 550/1024, `schedutil`. Theirs is measured with SPEL
   (`tools/em-calibrate`, cpufreq 0005), which would need their `qcom-pdp-cpufreq` driver.
@@ -230,6 +224,9 @@ Compared with pkg16 on 2026-12-13:
 
 - **CPU clusters sleeping while awake** (`cluster_cl5` 9000 µs). No freeze on BIOS 314,
   but +0.5 W. Keep FixItFoundry's 1000 s workaround.
+- **Windows' idle states CL4 + SS1** (`test-boot-setup.sh idle-states`, 2026-12-13). Works,
+  maybe −70 mW with video, within run-to-run noise. Not adopted; cluster 0 takes all IRQs, so
+  the system domain never sleeps anyway.
 - **Windows-style CPU QoS split / core parking.** The CPU clusters are only ~0.5 W at light
   use, and EAS already keeps light work on the small cores.
 - **Turning off Chrome features (QUIC, Gmail Chat) to save power.** The owner rejected

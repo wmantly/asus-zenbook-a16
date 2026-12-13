@@ -17,6 +17,7 @@
 #   v7.3 has no "system-state" property, so DRIPS gets FixItFoundry's 1000 s min residency
 #   instead: runtime idle never picks it, s2idle ignores min residency and still uses it.
 #   Measure both boots with: sudo tools/idle-state-ab.sh 10 <label>
+#   Tried 2026-12-13: works, maybe -70 mW with video, within noise; not adopted (issues-and-fixes.md).
 #
 # The next reboot boots it once; the one after returns to the normal entry.
 # Undo completely: sudo rm /etc/default/zenbook-a16-test /boot/dtb-test && sudo update-grub

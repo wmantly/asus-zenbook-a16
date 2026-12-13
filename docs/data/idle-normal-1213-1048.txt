@@ -1,0 +1,28 @@
+# idle-state A/B: normal, 7.3.6-ZenbookA16-20261209-final1-a16pkg16+, 2026-12-13 10:48:28
+# NOTE: different, lighter work than the other runs (SoC 701 mW, GPU 36 mW); not comparable.
+# DT states:
+#   cluster-sleep-0    param=0x01000054 min-residency=1000000000 us
+#   domain-sleep-0     param=0x0200c354 min-residency=10150 us
+== 2026-12-13 10:58:58 normal  (600s, Discharging, profile power-saver, battery 4030 mW)
+  sys      4368 mW
+  soc       701 mW
+  cl0        54 mW
+  cl1        97 mW
+  cl2        79 mW
+  igpu       36 mW
+  dgpu        0 mW
+  nsp         0 mW
+  mmcx       60 mW
+  infra     373 mW
+  dram      201 mW
+  mdm         0 mW
+  wlan     2597 mW
+  usb1        0 mW
+  usb2        0 mW
+  usb3        0 mW
+
+domain                       state    entries  rejected     early  early% residency%
+power-domain-cpu-cluster0    S0             0         0         0      0%         0%
+power-domain-cpu-cluster1    S0             0         0         0      0%         0%
+power-domain-cpu-cluster2    S0             0         0         0      0%         0%
+power-domain-system          S0             0         0         0      0%         0%

@@ -83,7 +83,6 @@ loaded, the hook does nothing and you get the stock levels.
 | **Speakers sleep when silent in Power Saver** (about 1 W) | [`config/audio/zenbook-speaker-idle`](config/audio/zenbook-speaker-idle) | Works |
 | **Per-domain power meter** (SoC energy counters: CPU clusters, GPU, memory, OLED panel...) | [`tools/spel-meter.sh`](tools/spel-meter.sh) | Works; showed the OLED panel is the biggest draw (the meter labelled `wlan` is the panel) |
 | **Boot look**: Breeze GRUB and splash, short entry names | [`config/boot/boot-look.sh`](config/boot/boot-look.sh) | Works |
-| **3-finger swipe up/down = Overview/Grid**, triggering after ~1 cm (KWin script) | [`config/desktop/install-three-finger-swipe.sh`](config/desktop/install-three-finger-swipe.sh) | Works |
 | Kernel revision 16, boot options, GRUB, power, sleep | [`docs/issues-and-fixes.md`](docs/issues-and-fixes.md) | Sleep drain now about 0.4 W (was 2 W) |
 
 > ⚠️ Don't load Debian 13's `v4l2loopback-dkms` 0.15.0 on kernel ≥ 6.18. It
@@ -107,7 +106,6 @@ loaded, the hook does nothing and you get the stock levels.
 | [`config/leds/`](config/leds/) | Mic-mute key LED service |
 | [`config/power/`](config/power/) | Power optimizations, including CPU clock caps per power profile |
 | [`config/boot/`](config/boot/) | Breeze GRUB theme and splash, short GRUB entry names |
-| [`config/desktop/`](config/desktop/) | KDE desktop tweaks: 3-finger Overview swipe (KWin script) |
 | [`docs/llm-performance.md`](docs/llm-performance.md) | Ollama/llama.cpp benchmarks: threads, speculative draft, Vulkan |
 | [`docs/windows-soundgraph-dump.txt`](docs/windows-soundgraph-dump.txt) | Raw Windows AudioReach graph dump — the evidence for the SP/SP_VI gap |
 

@@ -35,6 +35,12 @@ for b in early/hwe/glymur tech/all/dt/glymur tech/bus/usb/all tech/mm/drm tech/n
     | sed "s|^|  [$b] |"
 done
 
+echo; echo "== zenbook-a16-dkms (rafi67000's copy of a deleted A16 bring-up project, FixItFoundry#26), commits since $since"
+echo "   (source of the idle-states test boot; also EAS model, standby notifications, eDP link-training fixes)"
+gh api "repos/rafi67000/zenbook-a16-dkms/commits?since=${since}T00:00:00Z&per_page=20" --jq '.[] | "  \(.sha[:7]) \(.commit.committer.date[:10]) \(.commit.message | split("\n")[0][:100])"' 2>&1
+gh issue view 26 -R $FIF --json state,comments --jq '"  #26 \(.state), \(.comments|length) comments",
+   (.comments[] | select(.createdAt[:10] >= "'"$since"'") | "    \(.createdAt[:10]) \(.author.login): \(.body | gsub("\n";" ") | .[:300])")' 2>&1
+
 echo; echo "== lsp-plugins#689"
 gh issue view 689 -R lsp-plugins/lsp-plugins --json state,updatedAt,comments --jq \
   '"  \(.state) upd \(.updatedAt[:10]), \(.comments|length) comments",

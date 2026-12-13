@@ -19,3 +19,12 @@ Null sink: `pactl load-module module-null-sink sink_name=meas_null channels=4
 channel_map=front-left,front-right,rear-left,rear-right` (unload afterwards).
 Compare variants only within one run: WirePlumber restores saved volumes onto
 `meas_in`, so absolute levels drift between runs.
+
+## Power and platform tests
+
+| File | What |
+|---|---|
+| `test-boot-setup.sh MODE` (root) | one-time GRUB test boot with a modified device tree: `parkmode-ss`, `parkmode-hs`, `cluster-idle`, `idle-states` |
+| `idle-state-ab.sh [min] [label]` (root) | idle power (SPEL) plus CPU cluster/system idle-state entries, rejections and early wakes over one window |
+| `spel-meter.sh [s] [label]` (root) | per-domain power from the SoC's energy meters |
+| `check-updates.sh [days]` | news on everything in `docs/waiting-on.md` |

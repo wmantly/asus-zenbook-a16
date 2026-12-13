@@ -47,7 +47,13 @@ whatever Chrome is doing, so compare like with like, ideally alternating A/B.
 
 ## Waiting on us
 
-Nothing right now (2026-12-12). Offers still open if the maintainer takes them up:
+- **Idle-states test boot (2026-12-13).** The light cluster state CL4 and the system state SS1
+  that Windows uses, from zenbook-a16-dkms device-tree patch 0018 (see below). Measure a normal
+  boot, then `sudo tools/test-boot-setup.sh idle-states`, reboot, measure again; each with
+  `sudo tools/idle-state-ab.sh 10 <label>` (on battery, idle desktop, same brightness).
+  Results go in `~/asus/idle-*.txt`.
+
+Offers still open if the maintainer takes them up:
 - **#24:** an equal-load stock vs `parkmode-hs` repeat (`sudo RATE=30M tools/parkmode-check.sh`
   on each boot, dock hotplugged after login so the NIC is at 5000M), or a `usbmon` +
   `xhci-hcd` trace during a stall.
@@ -105,6 +111,28 @@ Nothing right now (2026-12-12). Offers still open if the maintainer takes them u
   from boot, so the first plug brings no role change to wake the runtime-suspended
   controller, and connect-wake from the suspended PHY doesn't fire. Keeping
   `a600000.usb` + its `xhci-hcd.*` at `power/control=on` fixes it (now in the power script).
+
+### zenbook-a16-dkms (FixItFoundry#26)
+
+rafi67000/zenbook-a16-dkms is a copy of another A16 bring-up project for Ubuntu's kernel
+(the author deleted their account). FixItFoundry#26 asks whether FixItFoundry will adopt it.
+Its `docs/battery-life.md`, `docs/upstreaming.md` and the patches are the useful parts.
+Compared with pkg16 on 2026-12-13:
+- **Idle states (DT 0018): being tested here** (`test-boot-setup.sh idle-states`). pkg16 gives
+  the clusters only CL5 and keeps it unused (1000 s); our CL5 test cost +0.5 W from early wakes.
+- **EAS: already active on pkg16.** An energy model for all 3 clusters (from `scmi-cpufreq`'s
+  firmware powers), capacities 550/1024, `schedutil`. Theirs is measured with SPEL
+  (`tools/em-calibrate`, cpufreq 0005), which would need their `qcom-pdp-cpufreq` driver.
+- **Standby notifications** (ADSP sleepstate DT 0019 + energy 0002, PMIC glink lowlevel 0009,
+  EC display-off asus-ec 0005/0006): aimed at suspend drain. Ours is already ~0.4 W, so this is
+  low priority; it needs kernel module builds.
+- **eDP link training** (msm 0017/0018): fixes the "flicker after the built-in panel is
+  reconfigured" that FixItFoundry lists as open and #27 reports. The owner doesn't need it
+  locally; FixItFoundry should pick it up.
+- **GPU 2 MB alignment** (msm 0015): +10–14 % LLM tokens in their measurements; needs a rebuilt msm.
+- Already in pkg16: the SMMU TLBIVAL fix (0135), SPEL, the ath12k/EC/camera pieces.
+  Their 4.72 GHz comes from `qcom-pdp-cpufreq`; pkg16's scmi tops out at 4.45 GHz. Not a
+  battery gain.
 
 ### FixItFoundry#25: battery floor (our Wi-Fi claim was wrong)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/25

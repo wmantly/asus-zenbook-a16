@@ -153,13 +153,25 @@ Compared with pkg16 on 2026-12-13:
   reload) and check `sudo dmesg | grep fw_build_id`. (There is no Wi-Fi-only power meter;
   `wlan` in spel-meter is the panel.)
 
-### pkg17 kernel from FixItFoundry
-- **Where:** the FixItFoundry repo's commits and releases (checker script).
-- **Expected:** possibly the DWC3 park-mode DTB fix (depends on our #24 test) and other
-  fixes.
-- **When it lands:** install it, rerun `sudo config/power/apply-power-optimizations.sh`,
-  spot-check power with `tools/spel-meter.sh`, re-read their notes on
-  `cluster_cl5` (patch 0205) and USB PM.
+### pkg17 kernel from FixItFoundry (built 2026-12-15, not installed yet)
+- **Released 2026-12-15:** Linux 7.3.8 + 215 patches. Has the HS park-mode quirk on both Type-C
+  controllers (from our #24 A/B), eDP PHY v8 v2 (fixes the panel flicker), WCD9378 headset stack,
+  ath12k MLO fixes; `cma=128M` dropped.
+- **Built locally:** `~/dev/a16-build/pkg17/bundle/debs/` (log `~/dev/a16-build/pkg17-build.log`;
+  `JOBS=4 PACKAGE_REVISION=17 BUILD_RPM=0 BUILD_DEB=1 kernel/stable/build.sh ~/dev/linux-stable ~/dev/a16-build/pkg17`).
+- **Install (when the owner is ready):**
+  1. `sudo apt install ~/dev/a16-build/pkg17/bundle/debs/*.deb` (all three together).
+  2. The new `zenbook-a16-support` links our speaker tuning system-wide
+     (`/etc/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`, smart filter on the hardware
+     speaker sink). Our own `omarchy-speaker-tuning.service` still runs, so the chain would apply
+     twice. To keep ours: `touch ~/.config/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`
+     (same name in the user dir overrides the system file), then `systemctl --user restart pipewire`.
+     Check by ear and with `pw-dump | grep zenbook-a16-speakers` (should be empty).
+  3. Boot it by hand from GRUB first (install doesn't change the default), then make it the default.
+  4. Rerun `sudo config/power/apply-power-optimizations.sh` (also installs the port0 keep-awake rule);
+     spot-check power with `tools/spel-meter.sh`.
+  5. pkg16 stays installed as the fallback.
+- **Then:** the #24 `usbmon`/xhci trace (the HS quirk is now built in) and the #19 tests.
 
 ### FixItFoundry#18: speaker tuning packaged (done on their side)
 - **Link:** https://github.com/FixItFoundry/zenbook-a16-linux/issues/18

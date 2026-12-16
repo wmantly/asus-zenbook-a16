@@ -153,7 +153,7 @@ Compared with pkg16 on 2026-12-13:
   reload) and check `sudo dmesg | grep fw_build_id`. (There is no Wi-Fi-only power meter;
   `wlan` in spel-meter is the panel.)
 
-### pkg17 kernel from FixItFoundry (installed 2026-12-15, not booted yet)
+### pkg17 kernel from FixItFoundry (installed and booted 2026-12-15)
 - **Released 2026-12-15:** Linux 7.3.8 + 215 patches. Has the HS park-mode quirk on both Type-C
   controllers (from our #24 A/B), eDP PHY v8 v2 (fixes the panel flicker), WCD9378 headset stack,
   ath12k MLO fixes; `cma=128M` dropped.
@@ -165,12 +165,18 @@ Compared with pkg16 on 2026-12-13:
      still named the 11-29 pkg16 kernel while `/etc/default/grub.d/99-zenbook-a16-default.cfg`
      pinned the 12-09 one (we switched the default by hand). Fix: point rollback.json's `kernel`
      and `entry_id` at the 12-09 kernel, then rerun. Keep the two in step on future default changes.
-  2. The new `zenbook-a16-support` links our speaker tuning system-wide
-     (`/etc/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`, smart filter on the hardware
-     speaker sink). Our own `omarchy-speaker-tuning.service` still runs, so the chain would apply
-     twice. To keep ours: `touch ~/.config/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`
-     (same name in the user dir overrides the system file), then `systemctl --user restart pipewire`.
-     Check by ear and with `pw-dump | grep zenbook-a16-speakers` (should be empty).
+  2. **Speakers, two fixes (found 2026-12-15 after the first pkg17 boot, "not as good as it used to"):**
+     - The new `zenbook-a16-support` links our tuning system-wide
+       (`/etc/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`, a smart filter on the hardware
+       speaker sink), so with `omarchy-speaker-tuning.service` running the chain applied twice
+       (omarchy → zenbook_a16 → speaker). An empty same-name file in `~/.config/pipewire/pipewire.conf.d/`
+       does **not** mask it. Fix: `sudo rm` the `/etc` link, then `systemctl --user restart pipewire`.
+       `activate-hardware` recreates the link on every support-package upgrade, so repeat this each time.
+       Check: `pw-link -l | grep zenbook_a16` prints nothing.
+     - `wsa_unlimit` is built per kernel; on a new kernel the amps fall back to the stock cap 81
+       (`zenbook-amp-levels` logs "wsa_unlimit cap not raised"). Fix: `kmod/wsa-unlimit/install.sh`
+       after every kernel change. Check: `amixer -c 0 cget "name=WSA WSA_RX0 Digital Volume"` shows 87.
+     Both done 2026-12-15; sound confirmed back to normal.
   3. Boot it by hand from GRUB first (install doesn't change the default), then make it the default.
   4. Rerun `sudo config/power/apply-power-optimizations.sh` (also installs the port0 keep-awake rule);
      spot-check power with `tools/spel-meter.sh`.

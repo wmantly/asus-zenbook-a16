@@ -1,0 +1,5 @@
+# Let the desktop session drive the mic-mute key LED (video group). The name is
+# orange:micmute up to pkg16 and platform::micmute from pkg17; zenbook-a16-support's
+# 99-glymur-leds.rules only grants the old one. Kept separate from that package file
+# so a support-package upgrade doesn't drop it.
+ACTION=="add|change", SUBSYSTEM=="leds", KERNEL=="*:micmute", RUN+="/bin/chgrp video /sys/class/leds/%k/brightness", RUN+="/bin/chmod g+w /sys/class/leds/%k/brightness"

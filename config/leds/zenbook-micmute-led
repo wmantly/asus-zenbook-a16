@@ -1,8 +1,13 @@
 #!/bin/bash
-# Drive the mic-mute key LED (orange:micmute) from the default source's mute
-# state. The kernel's audio-micmute trigger needs CONFIG_LEDS_TRIGGER_AUDIO,
-# which the A16 kernel config leaves off, so follow PipeWire from userspace.
-led=/sys/class/leds/orange:micmute/brightness
+# Drive the mic-mute key LED from the default source's mute state. The kernel's
+# audio-micmute trigger needs CONFIG_LEDS_TRIGGER_AUDIO, which the A16 kernel
+# config leaves off, so follow PipeWire from userspace. The LED is
+# platform::micmute from pkg17, orange:micmute before.
+led=
+for l in /sys/class/leds/platform::micmute /sys/class/leds/orange:micmute; do
+    [[ -e $l/brightness ]] && { led=$l/brightness; break; }
+done
+[[ -n $led ]] || { echo "no micmute LED found" >&2; exit 1; }
 [[ -w $led ]] || { echo "cannot write $led (needs the video group rule)" >&2; exit 1; }
 
 sync_led() {

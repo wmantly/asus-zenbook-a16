@@ -203,11 +203,11 @@
 
 ## 9. Keyboard lights: mic-mute and camera keys
 - **Issue**: Neither key's LED did anything.
-- **Why**: The LEDs exist as GPIO LEDs (`orange:micmute`, `orange:indicator`), but the kernel's `audio-micmute` trigger needs `CONFIG_LEDS_TRIGGER_AUDIO`, which the A16 config leaves off. Nothing drove the camera LED. The camera key itself works (`KEY_CAMERA`, which reaches KDE as `XF86WebCam`).
+- **Why**: The LEDs exist as GPIO LEDs (mic mute: `orange:micmute`, renamed `platform::micmute` in pkg17; camera: `orange:indicator`), but the kernel's `audio-micmute` trigger needs `CONFIG_LEDS_TRIGGER_AUDIO`, which the A16 config leaves off. Nothing drove the camera LED. The camera key itself works (`KEY_CAMERA`, which reaches KDE as `XF86WebCam`).
 - **Fix**:
-  - Mic mute: [`config/leds/zenbook-micmute-led`](../config/leds/zenbook-micmute-led), a user service that follows the default source's mute state through `pactl subscribe`. Install with `config/leds/install.sh`.
+  - Mic mute: [`config/leds/zenbook-micmute-led`](../config/leds/zenbook-micmute-led), a user service that follows the default source's mute state through `pactl subscribe`. Install with `config/leds/install.sh`; it also installs `98-zenbook-micmute.rules`, giving the `video` group write access under either LED name (the support package's `99-glymur-leds.rules` only covers the old name, and our own file survives package upgrades).
   - Camera: `config/camera/install.sh --privacy` installs a root helper (narrow sudoers rule for the `video` group) that unbinds or rebinds the OV02C10/HM1092 drivers and sets the orange LED, plus a KDE launcher. Bind the key once in System Settings → Keyboard → Shortcuts. Writing `_launch=Camera` into `kglobalshortcutsrc` doesn't work: KDE blanks it at login.
-- **Status**: Mic-mute LED working. Camera switch tested both ways; the camera comes back cleanly after `on`.
+- **Status**: Mic-mute LED working (rechecked on pkg17 2026-12-15 after the rename). Camera switch tested both ways; the camera comes back cleanly after `on`.
 
 ---
 

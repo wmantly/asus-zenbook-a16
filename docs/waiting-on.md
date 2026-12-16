@@ -216,6 +216,10 @@ Compared with pkg16 on 2026-12-13:
 - **Where:** linux-sound mailing list. The owner is on Cc of the v5 thread, so v6 should
   arrive by email. Background: [`sp-vi-speaker-protection.md`](sp-vi-speaker-protection.md).
 - **Check:** in a browser, https://lore.kernel.org/all/?q=s%3A%22AudioReach+Active+speaker+protection%22
+- **v6 posted 2026-12-16** (25 patches): https://ratatoskr.run/linux-sound/2026/12/18170000/t
+  (lore mirror). Tested on T14s Gen 6/7 and the Glymur CRD (4x WSA8845, like ours); DTS patches
+  for x1e78100-t14s, mahua-t14s and glymur-crd only, so the A16 needs its own DTS hunk.
+  Earlier: v2 11-22, v3 11-30, v4 12-01, v5 12-04.
 - **When v6 is posted:** test it on the A16 (or ask FixItFoundry to carry it) and reply on
   the thread with results. It would let the amps run without our `wsa-unlimit` workaround.
 

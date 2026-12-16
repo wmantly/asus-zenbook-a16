@@ -105,3 +105,27 @@ louder safely. He plans to post **v6** "today or early next week" and to test
 it end to end on the A16 himself, including the topology changes, then share
 the details. Next step here: wait for v6 and its A16 notes, then test on this
 machine, including calibration.
+
+## v6 (2026-12-16): what's usable here
+
+Checked 2026-12-16, read through the ratatoskr.run mirror and the author's GitHub trees (not lore).
+
+- **Kernel:** v6 is 25 patches (base `6acc849bd56d`, a newer ASoC tree than 7.3).
+  The author's `glymur` branch already has an **A16 DTS patch**: `ec973a546e49`
+  "arm64: dts: qcom: glymur-asus-zenbook-a16: add WSA speaker protection VI feedback",
+  +13/−7 on `glymur-asus-zenbook-a16-ux3607oa.dts` (same file name as FixItFoundry's),
+  with VISENSE on ports 12/13 like the CRD.
+- **Trial apply onto the pkg17 source** (23 patches: the series minus the CRD/T14s DTS, plus the A16 DTS;
+  saved in `~/dev/a16-build/sp-trial/patches/`). The first patch already fails:
+  pkg17 has `MAX_DEFAULT_CH_MAP_SIZE 8`, the series expects 12. A first lenient pass also
+  failed 02 (soc-pcm/soc.h), 04 (qcom sdw), 19 (audioreach) and 22 (x1e80100). So it needs a
+  real backport onto 7.3, not a straight apply.
+- **Topology (the actual blocker):** `audioreach-topology` has
+  `GLYMUR-ASUS-Zenbook-A16-UX3607OA.m4` (2026-08-31), but it has **no SP/SP_VI**. Only the
+  GLYMUR-CRD (4-speaker cfg) and T14s topologies enable speaker protection. Without an SP
+  topology the kernel patches do nothing.
+- **UCM:** the author's `alsa-ucm-conf` `glymur` branch has CRD/T14s/Slim7x profiles with
+  SP routing, none for the A16.
+- **Plan:** wait for the A16 topology and notes the author said he would share, then backport
+  or ask FixItFoundry to carry the series. Fallback: derive an A16 SP topology from the CRD's
+  (same 4x WSA8845 layout).

@@ -153,14 +153,18 @@ Compared with pkg16 on 2026-12-13:
   reload) and check `sudo dmesg | grep fw_build_id`. (There is no Wi-Fi-only power meter;
   `wlan` in spel-meter is the panel.)
 
-### pkg17 kernel from FixItFoundry (built 2026-12-15, not installed yet)
+### pkg17 kernel from FixItFoundry (installed 2026-12-15, not booted yet)
 - **Released 2026-12-15:** Linux 7.3.8 + 215 patches. Has the HS park-mode quirk on both Type-C
   controllers (from our #24 A/B), eDP PHY v8 v2 (fixes the panel flicker), WCD9378 headset stack,
   ath12k MLO fixes; `cma=128M` dropped.
 - **Built locally:** `~/dev/a16-build/pkg17/bundle/debs/` (log `~/dev/a16-build/pkg17-build.log`;
   `JOBS=4 PACKAGE_REVISION=17 BUILD_RPM=0 BUILD_DEB=1 kernel/stable/build.sh ~/dev/linux-stable ~/dev/a16-build/pkg17`).
-- **Install (when the owner is ready):**
+- **Install:**
   1. `sudo apt install ~/dev/a16-build/pkg17/bundle/debs/*.deb` (all three together).
+     Installed 2026-12-15. The first try failed in the kernel preinst: `/var/lib/zenbook-a16/rollback.json`
+     still named the 11-29 pkg16 kernel while `/etc/default/grub.d/99-zenbook-a16-default.cfg`
+     pinned the 12-09 one (we switched the default by hand). Fix: point rollback.json's `kernel`
+     and `entry_id` at the 12-09 kernel, then rerun. Keep the two in step on future default changes.
   2. The new `zenbook-a16-support` links our speaker tuning system-wide
      (`/etc/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`, smart filter on the hardware
      speaker sink). Our own `omarchy-speaker-tuning.service` still runs, so the chain would apply

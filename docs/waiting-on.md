@@ -220,6 +220,9 @@ Compared with pkg16 on 2026-12-13:
   (lore mirror). Tested on T14s Gen 6/7 and the Glymur CRD (4x WSA8845, like ours); DTS patches
   for x1e78100-t14s, mahua-t14s and glymur-crd only, so the A16 needs its own DTS hunk.
   Earlier: v2 11-22, v3 11-30, v4 12-01, v5 12-04.
+  **Decided 2026-12-16: wait** for the author's A16 SP topology (his A16 DTS patch exists; the
+  topology on `audioreach-topology` has no SP yet). `tools/check-updates.sh` watches his linux,
+  topology and UCM trees and flags when the A16 topology gains SP or an A16 UCM file appears.
 - **When v6 is posted:** test it on the A16 (or ask FixItFoundry to carry it) and reply on
   the thread with results. It would let the amps run without our `wsa-unlimit` workaround.
 

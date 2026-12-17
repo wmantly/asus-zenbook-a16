@@ -153,6 +153,23 @@ Compared with pkg16 on 2026-12-13:
   reload) and check `sudo dmesg | grep fw_build_id`. (There is no Wi-Fi-only power meter;
   `wlan` in spel-meter is the panel.)
 
+### pkg18 kernel from FixItFoundry (built 2026-12-17, not installed yet)
+- **Released 2026-12-17:** Linux 7.3.9 + 244 patches. Fixes #19 (0308 dwc3-qcom root-hub wake on
+  Type-C connect + 0284 QMP combo PLL bias/PCS tuning), EC exit-standby after s2idle (fans), RTC
+  read + rtcwake, PCIe PHY thermal recalibration, schedutil/EAS by default, 17 stable backports.
+  Support package: only tuned profiles changed (we don't use tuned).
+- **Built locally:** `~/dev/a16-build/pkg18/bundle/debs/` (log `~/dev/a16-build/pkg18-build.log`,
+  tree `a9a6c23fadd5` = FixItFoundry's verified tree). pkg17 was never made the default.
+- **Install:**
+  1. `sudo apt install ~/dev/a16-build/pkg18/bundle/debs/*.deb`
+  2. The support upgrade relinks FixItFoundry's speaker tuning: `sudo rm /etc/pipewire/pipewire.conf.d/60-zenbook-a16-speakers.conf`.
+  3. Reboot, pick pkg18 by hand in GRUB.
+  4. `kmod/wsa-unlimit/install.sh` (amp level back to 87), then `systemctl --user restart pipewire`.
+     Check: `tools/check-updates.sh` local-state lines; mic-mute LED.
+  5. #19 test: cold boot, first plug reversed, USB3 device, runtime PM left on `auto`; report on #19.
+  6. If good: set `/etc/default/grub.d/99-zenbook-a16-default.cfg` and `/var/lib/zenbook-a16/rollback.json`
+     both to `zenbook-a16-7.3.9-ZenbookA16-20261216-final1-a16pkg18+`, then `sudo update-grub`.
+
 ### pkg17 kernel from FixItFoundry (installed and booted 2026-12-15)
 - **Released 2026-12-15:** Linux 7.3.8 + 215 patches. Has the HS park-mode quirk on both Type-C
   controllers (from our #24 A/B), eDP PHY v8 v2 (fixes the panel flicker), WCD9378 headset stack,
